@@ -453,6 +453,32 @@
             "target": "self"
           }
         }
+      },
+      "cw:action_dodging": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.50,
+          "time_down_event": {
+            "event": "cw:finish_dodge",
+            "target": "self"
+          }
+        }
+      },
+      "cw:dodge_post_cooldown": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.20,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
       }
     },
     "components": {
@@ -493,11 +519,19 @@
       "minecraft:movement.basic": {},
       "minecraft:navigation.walk": {
         "can_walk": true,
+        "can_jump": true,
         "can_path_over_water": true,
         "avoid_water": true,
         "avoid_damage_blocks": true
       },
-      "minecraft:jump.static": {},
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.5625,
+        "controlled_value": 1.5625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:jump.static": {
+        "jump_power": 0.52
+      },
       "minecraft:can_climb": {},
       "minecraft:physics": {},
       "minecraft:pushable_by_entity": {},
@@ -1000,7 +1034,8 @@
         "remove": {
           "component_groups": [
             "cw:skill_cooldown",
-            "cw:skill_cooldown_p2"
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown"
           ]
         },
         "set_property": {
@@ -1811,6 +1846,136 @@
               "component_groups": [
                 "cw:state_phase2_normal",
                 "cw:skill_cooldown_p2"
+              ]
+            }
+          }
+        ]
+      },
+      "cw:start_dodge_left": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:action_dodging"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 15
+        },
+        "queue_command": {
+          "command": [
+            "effect @s resistance 1 3 true",
+            "playsound mob.enderdragon.flap @a[r=24] ~ ~ ~ 0.9 1.65",
+            "particle minecraft:snowflake_particle ~ ~0.6 ~"
+          ]
+        }
+      },
+      "cw:start_dodge_right": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:action_dodging"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 16
+        },
+        "queue_command": {
+          "command": [
+            "effect @s resistance 1 3 true",
+            "playsound mob.enderdragon.flap @a[r=24] ~ ~ ~ 0.9 1.65",
+            "particle minecraft:snowflake_particle ~ ~0.6 ~"
+          ]
+        }
+      },
+      "cw:start_dodge_back": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:action_dodging"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 17
+        },
+        "queue_command": {
+          "command": [
+            "effect @s resistance 1 3 true",
+            "playsound mob.enderdragon.flap @a[r=24] ~ ~ ~ 0.9 1.55",
+            "particle minecraft:snowflake_particle ~ ~0.6 ~"
+          ]
+        }
+      },
+      "cw:finish_dodge": {
+        "sequence": [
+          {
+            "remove": {
+              "component_groups": [
+                "cw:action_dodging"
+              ]
+            },
+            "set_property": {
+              "cw:action_state": 0
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 1
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_normal"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 2
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_phase2_normal"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "bool_property",
+              "domain": "cw:skill_ready",
+              "value": false
+            },
+            "add": {
+              "component_groups": [
+                "cw:dodge_post_cooldown"
               ]
             }
           }

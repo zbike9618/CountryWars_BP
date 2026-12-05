@@ -19,6 +19,23 @@ const ULT_CORE_DAMAGE = 32;
 const ULT_RING_DAMAGE = 20;
 const ULT_COOLDOWN_TICKS = 440; // 22秒
 
+// 回避行動パラメータ
+const DODGE_SPEED = 1.22;
+const DODGE_COOLDOWN_P1 = 110; // 5.5秒
+const DODGE_COOLDOWN_P2 = 75;  // 3.75秒
+const INCOMING_PROJECTILE_TYPES = new Set([
+    "minecraft:arrow",
+    "minecraft:thrown_trident",
+    "minecraft:snowball",
+    "minecraft:fireball",
+    "minecraft:small_fireball",
+    "minecraft:wind_charge_projectile",
+    "minecraft:breeze_wind_charge_projectile",
+    "cw:cannon_ball",
+    "cw:projectile_dynamite",
+    "cw:projectile"
+]);
+
 const PASSABLE_KEYWORDS = [
     "snow_layer",
     "grass",
@@ -325,6 +342,153 @@ function spawnFrostSlashWaves(boss, baseYaw, isPhase2) {
     }
 }
 
+function checkWideTerrainAhead(dim, loc, moveDirX, moveDirZ, aheadDist = 1.4, halfWidth = 0.85) {
+    const perpX = -moveDirZ;
+    const perpZ = moveDirX;
+    const offsets = [0, -halfWidth, halfWidth];
+
+    let hitWall = false;
+    let needsStep = false;
+
+    try {
+        for (const lat of offsets) {
+            const cx = Math.floor(loc.x + moveDirX * aheadDist + perpX * lat);
+            const cz = Math.floor(loc.z + moveDirZ * aheadDist + perpZ * lat);
+
+            const footBlock = dim.getBlock({ x: cx, y: Math.floor(loc.y + 0.2), z: cz });
+            const kneeBlock = dim.getBlock({ x: cx, y: Math.floor(loc.y + 0.9), z: cz });
+            const midBlock = dim.getBlock({ x: cx, y: Math.floor(loc.y + 1.8), z: cz });
+            const highBlock = dim.getBlock({ x: cx, y: Math.floor(loc.y + 2.8), z: cz });
+
+            if (!isPassable(midBlock) || !isPassable(highBlock)) {
+                hitWall = true;
+                break;
+            }
+            if (!isPassable(footBlock) || !isPassable(kneeBlock)) {
+                needsStep = true;
+            }
+        }
+    } catch { }
+
+    return { hitWall, needsStep };
+}
+
+function tryTriggerDodge(boss, data, preferredDirX, preferredDirZ, faceYaw, mode, isPhase2) {
+    const dim = boss.dimension;
+    const loc = boss.location;
+
+    // 壁に向かって回避しないよう移動先の空きを確認
+    const check = checkWideTerrainAhead(dim, loc, preferredDirX, preferredDirZ, 2.2, 0.7);
+    let finalDirX = preferredDirX;
+    let finalDirZ = preferredDirZ;
+    let finalMode = mode;
+
+    if (check.hitWall) {
+        if (mode === "left" || mode === "right") {
+            const altDirX = -preferredDirX;
+            const altDirZ = -preferredDirZ;
+            const altCheck = checkWideTerrainAhead(dim, loc, altDirX, altDirZ, 2.2, 0.7);
+            if (altCheck.hitWall) return false;
+            finalDirX = altDirX;
+            finalDirZ = altDirZ;
+            finalMode = mode === "left" ? "right" : "left";
+        } else {
+            // 後方が壁なら左右の空いている側へサイドステップ
+            const leftDir = yawToDir(faceYaw - 90);
+            const rightDir = yawToDir(faceYaw + 90);
+            if (!checkWideTerrainAhead(dim, loc, leftDir.x, leftDir.z, 2.2, 0.7).hitWall) {
+                finalDirX = leftDir.x;
+                finalDirZ = leftDir.z;
+                finalMode = "left";
+            } else if (!checkWideTerrainAhead(dim, loc, rightDir.x, rightDir.z, 2.2, 0.7).hitWall) {
+                finalDirX = rightDir.x;
+                finalDirZ = rightDir.z;
+                finalMode = "right";
+            } else {
+                return false;
+            }
+        }
+    }
+
+    data.dodgeDirX = finalDirX;
+    data.dodgeDirZ = finalDirZ;
+    data.yaw = faceYaw;
+    data.dodgeCooldownTicks = isPhase2 ? DODGE_COOLDOWN_P2 : DODGE_COOLDOWN_P1;
+    data.recentHurtCount = 0;
+
+    const eventName =
+        finalMode === "left"
+            ? "cw:start_dodge_left"
+            : finalMode === "right"
+                ? "cw:start_dodge_right"
+                : "cw:start_dodge_back";
+
+    try {
+        boss.setRotation({ x: 0, y: faceYaw });
+        boss.triggerEvent(eventName);
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+function tryDetectAndDodgeProjectile(boss, data, isPhase2) {
+    if (data.dodgeCooldownTicks > 0) return false;
+    const dim = boss.dimension;
+    const loc = boss.location;
+
+    try {
+        const nearby = dim.getEntities({
+            location: { x: loc.x, y: loc.y + 1.2, z: loc.z },
+            maxDistance: 9.0
+        });
+
+        for (const ent of nearby) {
+            if (!ent || !ent.isValid || ent.id === boss.id) continue;
+            if (!INCOMING_PROJECTILE_TYPES.has(ent.typeId)) continue;
+            if (ent.hasTag?.(`owner_${boss.id}`)) continue;
+
+            // TP制御の cw:projectile は向きベクトル、通常弾は速度ベクトルから進行方向を取得
+            const pVel = ent.getVelocity();
+            let vx = pVel.x;
+            let vz = pVel.z;
+            let hSpeed = Math.hypot(vx, vz);
+
+            if (hSpeed < 0.2 && ent.typeId === "cw:projectile") {
+                const pRot = ent.getRotation();
+                const d = yawToDir(pRot.y);
+                vx = d.x;
+                vz = d.z;
+                hSpeed = 1.0;
+            }
+            if (hSpeed < 0.25) continue;
+
+            const pnx = vx / hSpeed;
+            const pnz = vz / hSpeed;
+
+            const toBossX = loc.x - ent.location.x;
+            const toBossZ = loc.z - ent.location.z;
+            const dist = Math.hypot(toBossX, toBossZ);
+            if (dist < 0.8) continue;
+
+            const dot = (toBossX / dist) * pnx + (toBossZ / dist) * pnz;
+            if (dot < 0.6) continue;
+
+            // 弾道を向いた上で左右のうち弾線から離れる側へサイドステップ
+            const faceYaw = dirToYaw(-pnx, -pnz);
+            const cross = pnx * toBossZ - pnz * toBossX;
+            const preferLeft = cross >= 0;
+            const sideDir = yawToDir(faceYaw + (preferLeft ? -90 : 90));
+
+            if (tryTriggerDodge(boss, data, sideDir.x, sideDir.z, faceYaw, preferLeft ? "left" : "right", isPhase2)) {
+                return true;
+            }
+        }
+    } catch { }
+
+    return false;
+}
+
 function runChargeRushTick(boss, data, damageAmount, isPhase2) {
     const dim = boss.dimension;
     const loc = boss.location;
@@ -333,23 +497,8 @@ function runChargeRushTick(boss, data, damageAmount, isPhase2) {
 
     boss.setRotation({ x: 0, y: data.yaw });
 
-    const checkX = loc.x + data.dirX * 1.3;
-    const checkZ = loc.z + data.dirZ * 1.3;
-
-    let hitWall = false;
-    let stepY = 0;
-
-    try {
-        const lowBlock = dim.getBlock({ x: Math.floor(checkX), y: Math.floor(loc.y + 0.2), z: Math.floor(checkZ) });
-        const midBlock = dim.getBlock({ x: Math.floor(checkX), y: Math.floor(loc.y + 1.2), z: Math.floor(checkZ) });
-        const highBlock = dim.getBlock({ x: Math.floor(checkX), y: Math.floor(loc.y + 2.1), z: Math.floor(checkZ) });
-
-        if (!isPassable(midBlock) || !isPassable(highBlock)) {
-            hitWall = true;
-        } else if (!isPassable(lowBlock) && boss.isOnGround) {
-            stepY = 0.42;
-        }
-    } catch { }
+    const { hitWall, needsStep } = checkWideTerrainAhead(dim, loc, data.dirX, data.dirZ, 1.4, 0.85);
+    const stepY = !hitWall && needsStep && boss.isOnGround ? 0.50 : 0;
 
     if (!hitWall) {
         boss.applyImpulse({
@@ -672,16 +821,25 @@ system.runInterval(() => {
                     lastUltPulse: false,
                     dirX: initDir.x,
                     dirZ: initDir.z,
+                    dodgeDirX: -initDir.x,
+                    dodgeDirZ: -initDir.z,
                     yaw: rot.y,
                     stateTicks: 0,
                     hitIds: new Set(),
                     ultCooldownTicks: 0,
+                    dodgeCooldownTicks: 0,
+                    recentHurtCount: 0,
+                    lastHurtTick: 0,
                     auraTick: 0
                 };
                 bossStates.set(boss.id, data);
             }
 
             const isPhase2 = phase >= 2;
+
+            if (data.dodgeCooldownTicks > 0) {
+                data.dodgeCooldownTicks--;
+            }
 
             // 大技クールダウン管理（通常行動中・他スキル中もカウントダウン）
             if (data.ultCooldownTicks > 0) {
@@ -738,9 +896,26 @@ system.runInterval(() => {
                 data.stateTicks++;
             }
 
-            if (state === 0 || state === 1) continue;
-
             const vel = boss.getVelocity();
+
+            if (state === 0) {
+                // 通常移動中：飛来する矢・弾への見切り回避チェック＆幅広段差での引っかかり防止アシスト
+                if (globalTick % 2 === 0 && tryDetectAndDodgeProjectile(boss, data, isPhase2)) {
+                    continue;
+                }
+                const hSpeed = Math.hypot(vel.x, vel.z);
+                if (hSpeed > 0.03 && boss.isOnGround) {
+                    const moveNx = vel.x / hSpeed;
+                    const moveNz = vel.z / hSpeed;
+                    const { hitWall, needsStep } = checkWideTerrainAhead(boss.dimension, boss.location, moveNx, moveNz, 1.25, 0.85);
+                    if (!hitWall && needsStep && vel.y <= 0.05) {
+                        boss.applyImpulse({ x: moveNx * 0.08, y: 0.36, z: moveNz * 0.08 });
+                    }
+                }
+                continue;
+            }
+
+            if (state === 1) continue;
 
             if (state === 2) {
                 // 行動2・予備動作①
@@ -922,6 +1097,52 @@ system.runInterval(() => {
                         });
                     } catch { }
                 }
+            } else if (state === 15 || state === 16 || state === 17) {
+                // 回避行動（15=左ステップ, 16=右ステップ, 17=バックステップ）
+                if (enteredNewState && (Math.hypot(data.dodgeDirX, data.dodgeDirZ) < 0.1 || data.dodgeCooldownTicks === 0)) {
+                    const rot = boss.getRotation();
+                    data.yaw = rot.y;
+                    const angleOffset = state === 15 ? -90 : state === 16 ? 90 : 180;
+                    const d = yawToDir(rot.y + angleOffset);
+                    data.dodgeDirX = d.x;
+                    data.dodgeDirZ = d.z;
+                }
+
+                boss.setRotation({ x: 0, y: data.yaw });
+
+                if (data.stateTicks <= 5) {
+                    const { hitWall, needsStep } = checkWideTerrainAhead(
+                        boss.dimension,
+                        boss.location,
+                        data.dodgeDirX,
+                        data.dodgeDirZ,
+                        1.35,
+                        0.8
+                    );
+                    if (!hitWall) {
+                        const hopY = data.stateTicks === 0 && boss.isOnGround ? 0.28 : (needsStep && boss.isOnGround ? 0.45 : 0);
+                        boss.applyImpulse({
+                            x: data.dodgeDirX * DODGE_SPEED - vel.x,
+                            y: hopY,
+                            z: data.dodgeDirZ * DODGE_SPEED - vel.z
+                        });
+                    } else {
+                        boss.applyImpulse({ x: -vel.x * 0.7, y: 0, z: -vel.z * 0.7 });
+                    }
+
+                    if (data.stateTicks % 2 === 0) {
+                        try {
+                            boss.dimension.spawnParticle("minecraft:snowflake_particle", {
+                                x: boss.location.x,
+                                y: boss.location.y + 0.35,
+                                z: boss.location.z
+                            });
+                        } catch { }
+                    }
+                } else {
+                    // 着地後の素早いブレーキ制動
+                    boss.applyImpulse({ x: -vel.x * 0.6, y: 0, z: -vel.z * 0.6 });
+                }
             }
         }
     }
@@ -932,3 +1153,57 @@ system.runInterval(() => {
         }
     }
 }, 1);
+
+// 近接連撃・被弾時のリアクションステップ回避
+world.afterEvents.entityHurt.subscribe((ev) => {
+    try {
+        const boss = ev.hurtEntity;
+        if (!boss || !boss.isValid || !BOSS_IDS.includes(boss.typeId)) return;
+
+        const attacker = ev.damageSource?.damagingEntity;
+        if (!attacker || !attacker.isValid || attacker.id === boss.id) return;
+
+        const state = boss.getProperty("cw:action_state") ?? 0;
+        if (state !== 0) return;
+
+        const phase = boss.getProperty("cw:phase") ?? 1;
+        const isPhase2 = phase >= 2;
+
+        let data = bossStates.get(boss.id);
+        if (!data || data.dodgeCooldownTicks > 0) return;
+
+        if (globalTick - data.lastHurtTick <= 50) {
+            data.recentHurtCount++;
+        } else {
+            data.recentHurtCount = 1;
+        }
+        data.lastHurtTick = globalTick;
+
+        const dx = attacker.location.x - boss.location.x;
+        const dz = attacker.location.z - boss.location.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 0.1 || dist > 10.0) return;
+
+        // 2連撃を受けた時、または一定確率で素早くステップ離脱
+        const chance = isPhase2 ? 0.55 : 0.38;
+        if (data.recentHurtCount < 2 && Math.random() > chance) return;
+
+        const faceYaw = dirToYaw(dx / dist, dz / dist);
+        const roll = Math.random();
+        let mode = "back";
+        let dodgeVec;
+
+        if (dist <= 4.5 && roll < 0.55) {
+            mode = "back";
+            dodgeVec = { x: -(dx / dist), z: -(dz / dist) };
+        } else if (roll < 0.78) {
+            mode = "left";
+            dodgeVec = yawToDir(faceYaw - 95);
+        } else {
+            mode = "right";
+            dodgeVec = yawToDir(faceYaw + 95);
+        }
+
+        tryTriggerDodge(boss, data, dodgeVec.x, dodgeVec.z, faceYaw, mode, isPhase2);
+    } catch { }
+});
