@@ -209,6 +209,13 @@ function findBossTarget(boss) {
         });
         if (rivals.length > 0) return rivals[0];
 
+        const cookieRivals = dim.getEntities({
+            location: loc,
+            maxDistance: 36,
+            families: ["cookie_man"]
+        });
+        if (cookieRivals.length > 0) return cookieRivals[0];
+
         const survivalPlayers = dim.getPlayers({
             location: loc,
             maxDistance: 28,

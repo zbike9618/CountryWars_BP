@@ -1,0 +1,1089 @@
+{
+  "format_version": "1.26.50",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "cw:cookie_man",
+      "is_summonable": true,
+      "is_spawnable": true,
+      "spawn_category": "monster",
+      "properties": {
+        "cw:initialized": {
+          "type": "bool",
+          "default": false
+        },
+        "cw:phase": {
+          "type": "int",
+          "range": [
+            1,
+            2
+          ],
+          "default": 1,
+          "client_sync": true
+        },
+        "cw:skill_ready": {
+          "type": "bool",
+          "default": true
+        },
+        "cw:ult_ready": {
+          "type": "bool",
+          "default": true
+        },
+        "cw:action_state": {
+          "type": "int",
+          "range": [
+            0,
+            12
+          ],
+          "default": 0,
+          "client_sync": true
+        }
+      }
+    },
+    "component_groups": {
+      "cw:state_normal": {
+        "minecraft:movement": {
+          "value": 0.28
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.45
+        },
+        "minecraft:behavior.move_towards_target": {
+          "priority": 3,
+          "within_radius": 34.0,
+          "speed_multiplier": 1.05
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 7,
+          "speed_multiplier": 0.9
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 8,
+          "look_distance": 12,
+          "probability": 0.85
+        },
+        "minecraft:behavior.random_look_around": {
+          "priority": 9
+        }
+      },
+      "cw:state_phase2_normal": {
+        "minecraft:movement": {
+          "value": 0.31
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.6
+        },
+        "minecraft:behavior.move_towards_target": {
+          "priority": 3,
+          "within_radius": 34.0,
+          "speed_multiplier": 1.1
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 7,
+          "speed_multiplier": 0.95
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 8,
+          "look_distance": 12,
+          "probability": 0.9
+        },
+        "minecraft:behavior.random_look_around": {
+          "priority": 9
+        }
+      },
+      "cw:skill_cooldown": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 3.2,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:skill_cooldown_p2": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 2.4,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:throw_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.9
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.55,
+          "time_down_event": {
+            "event": "cw:do_throw_combo",
+            "target": "self"
+          }
+        }
+      },
+      "cw:throw_combo": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.9
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.85,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:spin_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.55,
+          "time_down_event": {
+            "event": "cw:do_spin_dash",
+            "target": "self"
+          }
+        }
+      },
+      "cw:spin_dash": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.90,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:stomp_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.60,
+          "time_down_event": {
+            "event": "cw:do_stomp_slam",
+            "target": "self"
+          }
+        }
+      },
+      "cw:stomp_slam": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.80,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:ult_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.00,
+          "time_down_event": {
+            "event": "cw:do_ult_burst",
+            "target": "self"
+          }
+        }
+      },
+      "cw:ult_burst": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.95,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:hop_dodging": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.42,
+          "time_down_event": {
+            "event": "cw:finish_dodge",
+            "target": "self"
+          }
+        }
+      },
+      "cw:dodge_post_cooldown": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.6,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "winter",
+          "cookie_man",
+          "boss",
+          "monster",
+          "mob"
+        ]
+      },
+      "minecraft:boss": {
+        "name": "entity.cw:cookie_man.name",
+        "hud_range": 44,
+        "should_darken_sky": false
+      },
+      "minecraft:collision_box": {
+        "width": 0.75,
+        "height": 1.9
+      },
+      "minecraft:scale": {
+        "value": 1.65
+      },
+      "minecraft:health": {
+        "max": 480,
+        "value": 480
+      },
+      "minecraft:knockback_resistance": {
+        "value": 0.45
+      },
+      "minecraft:movement": {
+        "value": 0.28
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:navigation.walk": {
+        "can_walk": true,
+        "can_jump": true,
+        "can_path_over_water": true,
+        "avoid_water": true,
+        "avoid_damage_blocks": true
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.5625,
+        "controlled_value": 1.5625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:jump.static": {
+        "jump_power": 0.52
+      },
+      "minecraft:can_climb": {},
+      "minecraft:physics": {},
+      "minecraft:pushable_by_entity": {},
+      "minecraft:pushable_by_block": {},
+      "minecraft:breathable": {
+        "breathes_air": true,
+        "breathes_water": false,
+        "suffocate_time": 0,
+        "total_supply": 15
+      },
+      "minecraft:follow_range": {
+        "value": 56
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:environment_sensor": {
+        "triggers": [
+          {
+            "filters": {
+              "test": "bool_property",
+              "domain": "cw:initialized",
+              "value": false
+            },
+            "event": "minecraft:entity_spawned"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 1
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "actor_health",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 240
+                }
+              ]
+            },
+            "event": "cw:enter_phase2"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 2
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:ult_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 11.0
+                }
+              ]
+            },
+            "event": "cw:start_ult"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 2
+                    },
+                    {
+                      "test": "actor_health",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 240
+                    }
+                  ]
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 1
+                    },
+                    {
+                      "test": "bool_property",
+                      "domain": "cw:ult_ready",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 5.5
+                }
+              ]
+            },
+            "event": "cw:choose_close"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 2
+                    },
+                    {
+                      "test": "actor_health",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 240
+                    }
+                  ]
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 1
+                    },
+                    {
+                      "test": "bool_property",
+                      "domain": "cw:ult_ready",
+                      "value": false
+                    },
+                    {
+                      "test": "target_distance",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 11.0
+                    }
+                  ]
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": ">",
+                  "value": 5.5
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 24.0
+                }
+              ]
+            },
+            "event": "cw:choose_ranged"
+          }
+        ]
+      },
+      "minecraft:is_hidden_when_invisible": {},
+      "minecraft:nameable": {},
+      "minecraft:persistent": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 110 : 0"
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/entity/events/winter/cookie_man.json"
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": [
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "cookie_man"
+                }
+              ]
+            },
+            "max_dist": 56
+          }
+        ]
+      },
+      "minecraft:behavior.nearest_attackable_target": {
+        "priority": 2,
+        "must_see": false,
+        "within_radius": 38,
+        "reselect_targets": true,
+        "entity_types": [
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "dear"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "zodiac_sheep"
+                }
+              ]
+            },
+            "max_dist": 38
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "cookie_man"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "inanimate"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "player"
+                }
+              ]
+            },
+            "max_dist": 32
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "irongolem"
+            },
+            "max_dist": 30
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "snowgolem"
+            },
+            "max_dist": 30
+          }
+        ]
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "remove": {
+          "component_groups": [
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:state_normal"
+          ]
+        },
+        "set_property": {
+          "cw:initialized": true,
+          "cw:phase": 1,
+          "cw:skill_ready": true,
+          "cw:ult_ready": true,
+          "cw:action_state": 0
+        }
+      },
+      "cw:on_skill_ready": {
+        "remove": {
+          "component_groups": [
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": true
+        }
+      },
+      "cw:enter_phase2": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:skill_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:state_phase2_normal"
+          ]
+        },
+        "set_property": {
+          "cw:phase": 2,
+          "cw:skill_ready": true,
+          "cw:ult_ready": true,
+          "cw:action_state": 0
+        },
+        "queue_command": {
+          "command": [
+            "playsound random.fizz @a[r=32] ~ ~ ~ 1.4 0.85",
+            "playsound mob.blaze.breathe @a[r=32] ~ ~ ~ 1.2 1.4",
+            "particle minecraft:flame_particle ~ ~1.8 ~",
+            "particle minecraft:large_explosion ~ ~1.2 ~",
+            "camerashake add @a[r=16] 0.25 0.45 rotational"
+          ]
+        }
+      },
+      "cw:choose_close": {
+        "randomize": [
+          {
+            "weight": 40,
+            "trigger": "cw:start_stomp"
+          },
+          {
+            "weight": 35,
+            "trigger": "cw:start_spin"
+          },
+          {
+            "weight": 25,
+            "trigger": "cw:start_throw"
+          }
+        ]
+      },
+      "cw:choose_ranged": {
+        "randomize": [
+          {
+            "weight": 55,
+            "trigger": "cw:start_throw"
+          },
+          {
+            "weight": 45,
+            "trigger": "cw:start_spin"
+          }
+        ]
+      },
+      "cw:start_throw": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:throw_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 1
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.witch.laugh @a[r=28] ~ ~ ~ 0.9 1.65",
+            "particle minecraft:villager_happy ~ ~2.2 ~"
+          ]
+        }
+      },
+      "cw:do_throw_combo": {
+        "remove": {
+          "component_groups": [
+            "cw:throw_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:throw_combo"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 2
+        }
+      },
+      "cw:start_spin": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:spin_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 3
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.witch.celebrate @a[r=28] ~ ~ ~ 1.0 1.6",
+            "particle minecraft:basic_smoke_particle ~ ~0.4 ~"
+          ]
+        }
+      },
+      "cw:do_spin_dash": {
+        "remove": {
+          "component_groups": [
+            "cw:spin_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:spin_dash"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 4
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.player.attack.sweep @a[r=28] ~ ~ ~ 1.4 1.3"
+          ]
+        }
+      },
+      "cw:start_stomp": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:stomp_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 5
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.slime.jump @a[r=28] ~ ~ ~ 1.2 1.35",
+            "particle minecraft:snowflake_particle ~ ~1.2 ~"
+          ]
+        }
+      },
+      "cw:do_stomp_slam": {
+        "remove": {
+          "component_groups": [
+            "cw:stomp_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:stomp_slam"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 6
+        }
+      },
+      "cw:start_ult": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_burst",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:ult_windup"
+          ]
+        },
+        "set_property": {
+          "cw:phase": 2,
+          "cw:skill_ready": false,
+          "cw:ult_ready": false,
+          "cw:action_state": 7
+        },
+        "queue_command": {
+          "command": [
+            "playsound random.fuse @a[r=32] ~ ~ ~ 1.3 1.2",
+            "playsound mob.witch.laugh @a[r=32] ~ ~ ~ 1.2 1.5",
+            "particle minecraft:flame_particle ~ ~1.8 ~"
+          ]
+        }
+      },
+      "cw:do_ult_burst": {
+        "remove": {
+          "component_groups": [
+            "cw:ult_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:ult_burst"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 8
+        }
+      },
+      "cw:start_hop_dodge": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:hop_dodging"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 9
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.slime.jump @a[r=24] ~ ~ ~ 0.9 1.6",
+            "particle minecraft:basic_smoke_particle ~ ~0.4 ~"
+          ]
+        }
+      },
+      "cw:finish_dodge": {
+        "sequence": [
+          {
+            "remove": {
+              "component_groups": [
+                "cw:hop_dodging"
+              ]
+            },
+            "set_property": {
+              "cw:action_state": 0,
+              "cw:skill_ready": false
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 1
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_normal",
+                "cw:dodge_post_cooldown"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 2
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_phase2_normal",
+                "cw:dodge_post_cooldown"
+              ]
+            }
+          }
+        ]
+      },
+      "cw:finish_skill": {
+        "sequence": [
+          {
+            "remove": {
+              "component_groups": [
+                "cw:throw_windup",
+                "cw:throw_combo",
+                "cw:spin_windup",
+                "cw:spin_dash",
+                "cw:stomp_windup",
+                "cw:stomp_slam",
+                "cw:ult_windup",
+                "cw:ult_burst"
+              ]
+            },
+            "set_property": {
+              "cw:action_state": 0,
+              "cw:skill_ready": false
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 1
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_normal",
+                "cw:skill_cooldown"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 2
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_phase2_normal",
+                "cw:skill_cooldown_p2"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}
+
