@@ -1,0 +1,314 @@
+{
+  "format_version": "1.21.70",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "cw:projectile",
+      "is_spawnable": false,
+      "is_summonable": true,
+      "is_experimental": false,
+      "properties": {
+        "cw:tex_index": {
+          "type": "int",
+          "range": [
+            0,
+            10
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "cw:scale": {
+          "type": "float",
+          "range": [
+            0.1,
+            4.0
+          ],
+          "default": 1.0,
+          "client_sync": true
+        }
+      }
+    },
+    "components": {
+      "minecraft:collision_box": {
+        "width": 0.25,
+        "height": 0.25
+      },
+      "minecraft:scale": {
+        "value": 1.0
+      },
+      "minecraft:type_family": {
+        "family": [
+          "projectile",
+          "inanimate"
+        ]
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:physics": {
+        "has_gravity": false,
+        "has_collision": false
+      },
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:conditional_bandwidth_optimization": {
+        "default_values": {
+          "max_optimized_distance": 100.0,
+          "max_dropped_ticks": 7,
+          "use_motion_prediction_hints": true
+        }
+      },
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "all",
+            "deals_damage": false
+          }
+        ]
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      },
+      "minecraft:environment_sensor": {
+        "triggers": [
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "blue_ice"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 1
+                }
+              ]
+            },
+            "event": "cw:tex_blue_ice"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "packed_ice"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 2
+                }
+              ]
+            },
+            "event": "cw:tex_packed_ice"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "ice"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 3
+                }
+              ]
+            },
+            "event": "cw:tex_ice"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "snow"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 4
+                }
+              ]
+            },
+            "event": "cw:tex_snow"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "dirt"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 5
+                }
+              ]
+            },
+            "event": "cw:tex_dirt"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "stone"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 6
+                }
+              ]
+            },
+            "event": "cw:tex_stone"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "cobblestone"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 7
+                }
+              ]
+            },
+            "event": "cw:tex_cobblestone"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "obsidian"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 8
+                }
+              ]
+            },
+            "event": "cw:tex_obsidian"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "magma"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 9
+                }
+              ]
+            },
+            "event": "cw:tex_magma"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "netherrack"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 10
+                }
+              ]
+            },
+            "event": "cw:tex_netherrack"
+          }
+        ]
+      }
+    },
+    "events": {
+      "cw:tex_invisible": {
+        "set_property": {
+          "cw:tex_index": 0
+        }
+      },
+      "cw:tex_blue_ice": {
+        "set_property": {
+          "cw:tex_index": 1
+        }
+      },
+      "cw:tex_packed_ice": {
+        "set_property": {
+          "cw:tex_index": 2
+        }
+      },
+      "cw:tex_ice": {
+        "set_property": {
+          "cw:tex_index": 3
+        }
+      },
+      "cw:tex_snow": {
+        "set_property": {
+          "cw:tex_index": 4
+        }
+      },
+      "cw:tex_dirt": {
+        "set_property": {
+          "cw:tex_index": 5
+        }
+      },
+      "cw:tex_stone": {
+        "set_property": {
+          "cw:tex_index": 6
+        }
+      },
+      "cw:tex_cobblestone": {
+        "set_property": {
+          "cw:tex_index": 7
+        }
+      },
+      "cw:tex_obsidian": {
+        "set_property": {
+          "cw:tex_index": 8
+        }
+      },
+      "cw:tex_magma": {
+        "set_property": {
+          "cw:tex_index": 9
+        }
+      },
+      "cw:tex_netherrack": {
+        "set_property": {
+          "cw:tex_index": 10
+        }
+      }
+    }
+  }
+}

@@ -392,6 +392,116 @@ export class Util {
         }
     }
 
+    /**
+     * 線分（startPos → endPos）と半径 radius のカプセル／拡張AABBによるエンティティ当たり判定
+     * @param {server.Dimension} dimension
+     * @param {{x:number, y:number, z:number}} startPos
+     * @param {number} [radius=0.4]
+     * @param {{x:number, y:number, z:number}} [endPos=startPos]
+     * @param {Object} [options={}]
+     * @returns {server.Entity[]}
+     */
+    static getEntities(dimension, startPos, radius = 0.4, endPos = startPos, options = {}) {
+        if (!dimension || !startPos) return [];
+        const p0 = startPos;
+        const p1 = endPos ?? startPos;
+
+        const mid = {
+            x: (p0.x + p1.x) * 0.5,
+            y: (p0.y + p1.y) * 0.5,
+            z: (p0.z + p1.z) * 0.5
+        };
+        const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+
+        const queryOpts = {
+            location: mid,
+            maxDistance: segLen * 0.5 + radius + 3.5
+        };
+        if (options.type) queryOpts.type = options.type;
+        if (options.families) queryOpts.families = options.families;
+        if (options.excludeTypes) queryOpts.excludeTypes = options.excludeTypes;
+        if (options.excludeFamilies) queryOpts.excludeFamilies = options.excludeFamilies;
+        if (options.tags) queryOpts.tags = options.tags;
+        if (options.excludeTags) queryOpts.excludeTags = options.excludeTags;
+        if (options.excludeGameModes) queryOpts.excludeGameModes = options.excludeGameModes;
+
+        const excludeIdSet = new Set((options.excludeIds ?? []).map((id) => String(id)));
+
+        let candidates = [];
+        try {
+            candidates = dimension.getEntities(queryOpts);
+        } catch {
+            return [];
+        }
+
+        const dx = p1.x - p0.x;
+        const dy = p1.y - p0.y;
+        const dz = p1.z - p0.z;
+
+        const hits = [];
+        for (const entity of candidates) {
+            if (!entity || !entity.isValid) continue;
+            if (excludeIdSet.has(String(entity.id))) continue;
+
+            const loc = entity.location;
+            let topY = loc.y + 1.8;
+            try {
+                const headLoc = entity.getHeadLocation?.();
+                if (headLoc && typeof headLoc.y === "number") {
+                    topY = Math.max(loc.y + 0.6, headLoc.y + 0.25);
+                }
+            } catch { }
+
+            const halfW = 0.35 + radius;
+            const minX = loc.x - halfW;
+            const maxX = loc.x + halfW;
+            const minY = loc.y - radius;
+            const maxY = topY + radius;
+            const minZ = loc.z - halfW;
+            const maxZ = loc.z + halfW;
+
+            // 線分 p0 -> p1 と拡張AABBのスラブ交差判定
+            let tMin = 0.0;
+            let tMax = 1.0;
+            let intersects = true;
+
+            const axes = [
+                [p0.x, dx, minX, maxX],
+                [p0.y, dy, minY, maxY],
+                [p0.z, dz, minZ, maxZ]
+            ];
+
+            for (const [origin, dir, bMin, bMax] of axes) {
+                if (Math.abs(dir) < 1e-8) {
+                    if (origin < bMin || origin > bMax) {
+                        intersects = false;
+                        break;
+                    }
+                } else {
+                    let t1 = (bMin - origin) / dir;
+                    let t2 = (bMax - origin) / dir;
+                    if (t1 > t2) {
+                        const tmp = t1;
+                        t1 = t2;
+                        t2 = tmp;
+                    }
+                    if (t1 > tMin) tMin = t1;
+                    if (t2 < tMax) tMax = t2;
+                    if (tMin > tMax) {
+                        intersects = false;
+                        break;
+                    }
+                }
+            }
+
+            if (intersects) {
+                hits.push(entity);
+            }
+        }
+
+        return hits;
+    }
+
 }
 
 // スコアボード "cw:combat" の取得・初期化
