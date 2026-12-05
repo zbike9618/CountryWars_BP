@@ -17,9 +17,14 @@ const P2_UPPERCUT_DAMAGE = 32;
 const P2_ROCK_DIRECT_DAMAGE = 34;
 const P2_ROCK_BLAST_DAMAGE = 26;
 const P2_LARIAT_DAMAGE = 36;
-const P2_LARIAT_SPEED = 1.62;
+const P2_LARIAT_SPEED = 1.16;
 const P2_BODYPRESS_CORE_DAMAGE = 46;
 const P2_BODYPRESS_RING_DAMAGE = 28;
+const P2_CLAP_CRUSH_DAMAGE = 34;
+const P2_CLAP_WAVE_DAMAGE = 26;
+const P2_FISSURE_DAMAGE = 29;
+const P2_GRAB_SLAM_DAMAGE = 38;
+const P2_GRAB_SHOCK_DAMAGE = 24;
 const P2_ULT_COOLDOWN_TICKS = 400; // 20秒
 
 const PASSABLE_KEYWORDS = [
@@ -103,8 +108,33 @@ const activeMagicCircles = [];
  */
 const pendingQuakeRings = [];
 
+/**
+ * 第2形態：前進する3WAY地割れ隆起ウェーブ
+ * @type {Array<{
+ *   dimName: string,
+ *   bossId: string,
+ *   originX: number,
+ *   originY: number,
+ *   originZ: number,
+ *   yaw: number,
+ *   step: number,
+ *   maxSteps: number,
+ *   tickTimer: number,
+ *   hitIds: Set<string>
+ * }>}
+ */
+const activeFissureWaves = [];
+
+/**
+ * 地割れ演出の一時隆起ブロックエンティティ管理
+ * @type {Array<{ proj: import("@minecraft/server").Entity, vy: number, ticksLeft: number }>}
+ */
+const activeDebrisChunks = [];
+
 /** @type {Map<string, number>} */
 const boltHitCooldown = new Map();
+/** @type {Map<string, number>} サンダークラップ衝撃波の多段ヒット防止 */
+const clapWaveHitCooldown = new Map();
 /** @type {Map<string, number>} 爆発重複防止（貫通オフでも安全ガード） */
 const explodedBoulders = new Set();
 
@@ -143,11 +173,11 @@ function findGroundY(dim, x, baseY, z) {
     const bz = Math.floor(z);
     const by = Math.floor(baseY);
     try {
-        for (let dy = 3; dy >= -4; dy--) {
+        for (let dy = 2; dy >= -3; dy--) {
             const block = dim.getBlock({ x: bx, y: by + dy, z: bz });
             const above = dim.getBlock({ x: bx, y: by + dy + 1, z: bz });
             const above2 = dim.getBlock({ x: bx, y: by + dy + 2, z: bz });
-            if (block && !isPassable(block) && isPassable(above) && isPassable(above2)) {
+            if (block && !block.isAir && !block.isLiquid && above?.isAir && above2?.isAir) {
                 return by + dy + 1;
             }
         }
@@ -374,6 +404,39 @@ projectileHit.subscribe("cw:macho_sheep_boulder", (projectile, { hitEntity, sour
     } catch { }
 });
 
+projectileHit.subscribe("cw:macho_sheep_clap_wave", (projectile, { hitEntity, source }) => {
+    if (!hitEntity || !hitEntity.isValid) return;
+    if (source && hitEntity.id === source.id) return;
+
+    const hitKey = `${source?.id ?? "macho"}_${hitEntity.id}`;
+    if (globalTick < (clapWaveHitCooldown.get(hitKey) ?? 0)) return;
+    clapWaveHitCooldown.set(hitKey, globalTick + 10);
+
+    try {
+        const dmgOpts = source && source.isValid
+            ? { cause: EntityDamageCause.entityAttack, damagingEntity: source }
+            : { cause: EntityDamageCause.entityAttack };
+        hitEntity.applyDamage(P2_CLAP_WAVE_DAMAGE, dmgOpts);
+
+        const rot = projectile?.getRotation?.() ?? { y: 0 };
+        const dir = yawToDir(rot.y);
+        hitEntity.applyImpulse({
+            x: dir.x * 1.15,
+            y: 0.42,
+            z: dir.z * 1.15
+        });
+        hitEntity.addEffect("slowness", 35, { amplifier: 1, showParticles: false });
+
+        const dim = hitEntity.dimension;
+        dim.spawnParticle("minecraft:crit_emitter", {
+            x: hitEntity.location.x,
+            y: hitEntity.location.y + 1.0,
+            z: hitEntity.location.z
+        });
+        dim.playSound("mob.irongolem.attack", hitEntity.location, { volume: 1.2, pitch: 0.75 });
+    } catch { }
+});
+
 // ============================================================================
 // 第1形態：トリッキー魔法アクション群
 // ============================================================================
@@ -412,15 +475,38 @@ function spawnHomingStarOrb(boss, data, sideOffset, heightOffset) {
     } catch { }
 }
 
-function findSafeBlinkPosition(dim, centerLoc, minR, maxR, attempts = 10) {
+function findSafeBlinkPosition(dim, centerLoc, referenceY, minR, maxR, attempts = 14) {
     for (let i = 0; i < attempts; i++) {
         const angle = Math.random() * Math.PI * 2;
         const dist = minR + Math.random() * (maxR - minR);
-        const tx = centerLoc.x + Math.cos(angle) * dist;
-        const tz = centerLoc.z + Math.sin(angle) * dist;
-        const gy = findGroundY(dim, tx, centerLoc.y, tz);
-        if (gy !== null) {
-            return { x: tx, y: gy, z: tz };
+        const bx = Math.floor(centerLoc.x + Math.cos(angle) * dist);
+        const bz = Math.floor(centerLoc.z + Math.sin(angle) * dist);
+        const gy = findGroundY(dim, bx + 0.5, referenceY, bz + 0.5);
+        if (gy === null || Math.abs(gy - referenceY) > 2.5) continue;
+
+        // 周囲4方向の2ブロック高も完全に空気であることを確認し、壁・斜面・雪へのめり込みを完全防止
+        let clearAround = true;
+        try {
+            const neighbors = [
+                [bx + 1, bz],
+                [bx - 1, bz],
+                [bx, bz + 1],
+                [bx, bz - 1]
+            ];
+            for (const [nx, nz] of neighbors) {
+                const b1 = dim.getBlock({ x: nx, y: gy, z: nz });
+                const b2 = dim.getBlock({ x: nx, y: gy + 1, z: nz });
+                if (!b1?.isAir || !b2?.isAir) {
+                    clearAround = false;
+                    break;
+                }
+            }
+        } catch {
+            clearAround = false;
+        }
+
+        if (clearAround) {
+            return { x: bx + 0.5, y: gy + 0.2, z: bz + 0.5 };
         }
     }
     return null;
@@ -451,9 +537,9 @@ function executeIllusionBlink(boss, data) {
         dim.playSound("mob.shulker.teleport", oldLoc, { volume: 1.2, pitch: 1.25 });
     } catch { }
 
-    // ターゲットの側面〜背後6〜8mへワープ
+    // ターゲットの側面〜背後へ安全な空間（ブロック中央＋高さマージン）を確認して移動
     const anchor = target && target.isValid ? target.location : oldLoc;
-    const dest = findSafeBlinkPosition(dim, anchor, 5.5, 8.2, 12);
+    const dest = findSafeBlinkPosition(dim, anchor, oldLoc.y, 5.0, 7.8, 14);
     if (dest) {
         let newYaw = data.yaw;
         if (target && target.isValid) {
@@ -470,9 +556,24 @@ function executeIllusionBlink(boss, data) {
 
         try {
             boss.teleport(dest, { rotation: { x: 0, y: newYaw } });
-            spawnRingParticles(dim, dest.x, dest.y + 0.3, dest.z, 1.4, 12, "minecraft:end_rod");
+            boss.clearVelocity?.();
+            spawnRingParticles(dim, dest.x, dest.y + 0.2, dest.z, 1.4, 12, "minecraft:end_rod");
             dim.playSound("mob.shulker.teleport", dest, { volume: 1.2, pitch: 1.45 });
         } catch { }
+    } else {
+        // 安全なワープ先がない地形では物理バックステップにフォールバック（地面埋まりゼロ）
+        const backX = -data.dirX;
+        const backZ = -data.dirZ;
+        if (!checkWideTerrainAhead(dim, oldLoc, backX, backZ, 1.8, 0.6).hitWall) {
+            try {
+                const vel = boss.getVelocity();
+                boss.applyImpulse({
+                    x: backX * 0.95 - vel.x,
+                    y: 0.34,
+                    z: backZ * 0.95 - vel.z
+                });
+            } catch { }
+        }
     }
 }
 
@@ -646,9 +747,9 @@ function runRushComboTick(boss, data, target) {
     }
     boss.setRotation({ x: 0, y: data.yaw });
 
-    // 踏み込み前進（フック〜アッパー直前までグイグイ詰める）
+    // 踏み込み前進（程よいボクシングステップに抑えてダッシュ離脱しやすく調整）
     if (data.stateTicks <= 18) {
-        const moveSpeed = data.stateTicks === 17 ? 0.95 : 0.62;
+        const moveSpeed = data.stateTicks === 17 ? 0.48 : 0.32;
         const { hitWall, needsStep } = checkWideTerrainAhead(dim, loc, data.dirX, data.dirZ, 1.3, 0.8);
         const stepY = !hitWall && needsStep && boss.isOnGround ? 0.50 : 0;
 
@@ -848,8 +949,8 @@ function runBodyPressSlamTick(boss, data) {
     if (data.stateTicks <= 8) {
         const toX = data.jumpTargetX - loc.x;
         const toZ = data.jumpTargetZ - loc.z;
-        const horizStepX = Math.max(-1.35, Math.min(1.35, toX * 0.24));
-        const horizStepZ = Math.max(-1.35, Math.min(1.35, toZ * 0.24));
+        const horizStepX = Math.max(-0.92, Math.min(0.92, toX * 0.20));
+        const horizStepZ = Math.max(-0.92, Math.min(0.92, toZ * 0.20));
         const targetVy = data.stateTicks <= 3 ? 1.15 : 0.55;
 
         boss.applyImpulse({
@@ -869,9 +970,9 @@ function runBodyPressSlamTick(boss, data) {
         const toX = data.jumpTargetX - loc.x;
         const toZ = data.jumpTargetZ - loc.z;
         boss.applyImpulse({
-            x: Math.max(-0.9, Math.min(0.9, toX * 0.3)) - vel.x,
+            x: Math.max(-0.55, Math.min(0.55, toX * 0.22)) - vel.x,
             y: -1.85 - vel.y,
-            z: Math.max(-0.9, Math.min(0.9, toZ * 0.3)) - vel.z
+            z: Math.max(-0.55, Math.min(0.55, toZ * 0.22)) - vel.z
         });
 
         if (data.stateTicks >= 14 || (data.stateTicks >= 11 && boss.isOnGround)) {
@@ -944,6 +1045,289 @@ function executeBodyPressImpact(boss) {
         damage: P2_BODYPRESS_RING_DAMAGE,
         hitIds: sharedHitIds
     });
+}
+
+function executeThunderClap(boss, data) {
+    const dim = boss.dimension;
+    const loc = boss.location;
+    const clapPos = {
+        x: loc.x + data.dirX * 1.6,
+        y: loc.y + 1.5,
+        z: loc.z + data.dirZ * 1.6
+    };
+
+    try {
+        dim.spawnParticle("minecraft:sonic_explosion", clapPos);
+        dim.spawnParticle("minecraft:knockback_roar_particle", clapPos);
+        dim.playSound("mob.warden.sonic_boom", loc, { volume: 1.4, pitch: 1.15 });
+        dim.playSound("random.explode", clapPos, { volume: 1.2, pitch: 1.25 });
+        dim.runCommand(`camerashake add @a[x=${loc.x},y=${loc.y},z=${loc.z},r=18] 0.45 0.4 rotational`);
+    } catch { }
+
+    // 至近距離の掌打挟み撃ち判定
+    try {
+        const closeVictims = dim.getEntities({
+            location: clapPos,
+            maxDistance: 3.6,
+            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
+        });
+        for (const v of closeVictims) {
+            if (!v || !v.isValid || v.id === boss.id) continue;
+            clapWaveHitCooldown.set(`${boss.id}_${v.id}`, globalTick + 10);
+            try {
+                v.applyDamage(P2_CLAP_CRUSH_DAMAGE, {
+                    cause: EntityDamageCause.entityAttack,
+                    damagingEntity: boss
+                });
+                v.applyImpulse({
+                    x: data.dirX * 1.35,
+                    y: 0.48,
+                    z: data.dirZ * 1.35
+                });
+            } catch { }
+        }
+    } catch { }
+
+    // 前方3WAYへ圧縮空気塊の物理衝撃波を発射
+    let dirY = 0;
+    const target = findBossTarget(boss);
+    if (target && target.isValid) {
+        const hDist = Math.hypot(target.location.x - loc.x, target.location.z - loc.z);
+        if (hDist > 1.5) {
+            dirY = Math.max(-0.2, Math.min(0.2, (target.location.y + 1.0 - clapPos.y) / hDist));
+        }
+    }
+
+    for (const angleOffset of [-14, 0, 14]) {
+        const dir = yawToDir(data.yaw + angleOffset);
+        let step = 0;
+        Shoot.fire(boss, {
+            type: "cw:projectile",
+            customId: "cw:macho_sheep_clap_wave",
+            scale: 0.2,
+            speed: 1.45,
+            radius: 1.0,
+            maxLife: 15,
+            penetrateEntity: true,
+            excludeFamilies: ["winter", "inanimate", "projectile"],
+            startPos: {
+                x: loc.x + dir.x * 1.8,
+                y: clapPos.y,
+                z: loc.z + dir.z * 1.8
+            },
+            direction: { x: dir.x, y: dirY, z: dir.z },
+            onTick: (proj) => {
+                step++;
+                try {
+                    if (step % 2 === 1) {
+                        proj.dimension.spawnParticle("minecraft:sonic_explosion", proj.location);
+                    }
+                    proj.dimension.spawnParticle("minecraft:basic_smoke_particle", proj.location);
+                } catch { }
+            }
+        });
+    }
+}
+
+function executeFissureHammerSlam(boss, data) {
+    const dim = boss.dimension;
+    const dimName = dim.id.replace("minecraft:", "");
+    const loc = boss.location;
+    const slamPos = {
+        x: loc.x + data.dirX * 1.5,
+        y: loc.y + 0.3,
+        z: loc.z + data.dirZ * 1.5
+    };
+
+    try {
+        dim.spawnParticle("minecraft:large_explosion", slamPos);
+        dim.spawnParticle("minecraft:knockback_roar_particle", slamPos);
+        dim.playSound("random.explode", slamPos, { volume: 1.5, pitch: 0.7 });
+        dim.playSound("dig.stone", slamPos, { volume: 1.8, pitch: 0.5 });
+        dim.runCommand(`camerashake add @a[x=${loc.x},y=${loc.y},z=${loc.z},r=20] 0.5 0.45 positional`);
+    } catch { }
+
+    const sharedHitIds = new Set();
+
+    // 拳の直下判定
+    try {
+        const near = dim.getEntities({
+            location: slamPos,
+            maxDistance: 3.4,
+            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
+        });
+        for (const v of near) {
+            if (!v || !v.isValid || v.id === boss.id) continue;
+            sharedHitIds.add(v.id);
+            try {
+                v.applyDamage(P2_FISSURE_DAMAGE + 4, {
+                    cause: EntityDamageCause.entityAttack,
+                    damagingEntity: boss
+                });
+                v.applyImpulse({ x: data.dirX * 0.5, y: 0.85, z: data.dirZ * 0.5 });
+            } catch { }
+        }
+    } catch { }
+
+    // 前方3方向（-16°, 0°, +16°）へ地面を割りながら隆起岩が走るウェーブを生成
+    for (const offsetDeg of [-16, 0, 16]) {
+        activeFissureWaves.push({
+            dimName,
+            bossId: boss.id,
+            originX: loc.x,
+            originY: loc.y,
+            originZ: loc.z,
+            yaw: data.yaw + offsetDeg,
+            step: 1,
+            maxSteps: 8,
+            tickTimer: 0,
+            hitIds: sharedHitIds
+        });
+    }
+}
+
+function runGrabLungeTick(boss, data, target) {
+    const dim = boss.dimension;
+    const loc = boss.location;
+    const vel = boss.getVelocity();
+
+    if (target && target.isValid && data.stateTicks <= 4) {
+        aimTowardTarget(boss, data, target, 0.55);
+    }
+    boss.setRotation({ x: 0, y: data.yaw });
+
+    // 短い踏み込みで相手を掴みに行く
+    if (data.stateTicks <= 6) {
+        const { hitWall, needsStep } = checkWideTerrainAhead(dim, loc, data.dirX, data.dirZ, 1.3, 0.8);
+        const stepY = !hitWall && needsStep && boss.isOnGround ? 0.48 : 0;
+        if (!hitWall) {
+            boss.applyImpulse({
+                x: data.dirX * 0.44 - vel.x,
+                y: stepY,
+                z: data.dirZ * 0.44 - vel.z
+            });
+        }
+    }
+
+    if (data.stateTicks < 3 || data.stateTicks > 9) return;
+
+    const grabCenter = {
+        x: loc.x + data.dirX * 1.55,
+        y: loc.y + 1.1,
+        z: loc.z + data.dirZ * 1.55
+    };
+
+    try {
+        const candidates = dim.getEntities({
+            location: grabCenter,
+            maxDistance: 2.35,
+            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
+        });
+
+        for (const v of candidates) {
+            if (!v || !v.isValid || v.id === boss.id) continue;
+            if (v.typeId === "minecraft:player") {
+                try {
+                    const gm = v.getGameMode?.();
+                    if (gm === GameMode.creative || gm === GameMode.spectator) continue;
+                } catch { }
+            }
+
+            data.grabbedVictimId = v.id;
+            data.grabSlammed = false;
+            boss.setProperty("cw:grab_hit", true);
+            boss.triggerEvent("cw:p2_do_grab_slam");
+            dim.playSound("mob.irongolem.damage", loc, { volume: 1.4, pitch: 0.75 });
+            break;
+        }
+    } catch { }
+}
+
+function runGrabSlamTick(boss, data) {
+    const dim = boss.dimension;
+    const loc = boss.location;
+    boss.setRotation({ x: 0, y: data.yaw });
+
+    const victim = data.grabbedVictimId ? world.getEntity(data.grabbedVictimId) : null;
+
+    // 1〜13tick目：頭上高くに持ち上げてジャイアントスイング回転
+    if (data.stateTicks <= 13) {
+        if (victim && victim.isValid && victim.dimension.id === dim.id) {
+            const spinYaw = (data.yaw + data.stateTicks * 28) % 360;
+            try {
+                victim.teleport(
+                    { x: loc.x, y: loc.y + 3.15, z: loc.z },
+                    { rotation: { x: 0, y: spinYaw } }
+                );
+            } catch { }
+        }
+        if (data.stateTicks === 5 || data.stateTicks === 10) {
+            try {
+                dim.playSound("mob.player.attack.sweep", loc, { volume: 1.3, pitch: 0.65 });
+            } catch { }
+        }
+        return;
+    }
+
+    // 14tick目：前方の安全な地面へパワーボム叩きつけ！
+    if (!data.grabSlammed) {
+        data.grabSlammed = true;
+
+        const aheadClear = !checkWideTerrainAhead(dim, loc, data.dirX, data.dirZ, 1.8, 0.7).hitWall;
+        const slamX = aheadClear ? loc.x + data.dirX * 1.5 : loc.x;
+        const slamZ = aheadClear ? loc.z + data.dirZ * 1.5 : loc.z;
+        const slamY = (findGroundY(dim, slamX, loc.y, slamZ) ?? loc.y) + 0.3;
+        const slamPos = { x: slamX, y: slamY, z: slamZ };
+
+        if (victim && victim.isValid && victim.dimension.id === dim.id) {
+            try {
+                victim.teleport(slamPos);
+                victim.applyDamage(P2_GRAB_SLAM_DAMAGE, {
+                    cause: EntityDamageCause.entityAttack,
+                    damagingEntity: boss
+                });
+                victim.applyImpulse({
+                    x: data.dirX * 0.75,
+                    y: 0.48,
+                    z: data.dirZ * 0.75
+                });
+            } catch { }
+        }
+
+        try {
+            dim.spawnParticle("minecraft:huge_explosion_emitter", slamPos);
+            dim.spawnParticle("minecraft:knockback_roar_particle", slamPos);
+            dim.playSound("random.explode", slamPos, { volume: 1.6, pitch: 0.65 });
+            dim.playSound("mob.irongolem.attack", slamPos, { volume: 1.6, pitch: 0.55 });
+            dim.runCommand(`camerashake add @a[x=${slamX},y=${slamY},z=${slamZ},r=18] 0.55 0.5 positional`);
+
+            const bystanders = dim.getEntities({
+                location: slamPos,
+                maxDistance: 4.5,
+                excludeFamilies: ["winter", "inanimate", "projectile"],
+                excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
+            });
+            for (const b of bystanders) {
+                if (!b || !b.isValid || b.id === boss.id) continue;
+                if (victim && b.id === victim.id) continue;
+                try {
+                    b.applyDamage(P2_GRAB_SHOCK_DAMAGE, {
+                        cause: EntityDamageCause.entityAttack,
+                        damagingEntity: boss
+                    });
+                    const dx = b.location.x - slamX;
+                    const dz = b.location.z - slamZ;
+                    const d = Math.hypot(dx, dz) || 1;
+                    b.applyImpulse({ x: (dx / d) * 1.0, y: 0.45, z: (dz / d) * 1.0 });
+                } catch { }
+            }
+        } catch { }
+
+        data.grabbedVictimId = null;
+    }
 }
 
 // ============================================================================
@@ -1207,6 +1591,118 @@ function tickPendingQuakeRings() {
     }
 }
 
+function tickFissureWavesAndDebris() {
+    // 一時隆起した岩石ブロック演出の更新
+    for (let i = activeDebrisChunks.length - 1; i >= 0; i--) {
+        const ch = activeDebrisChunks[i];
+        if (!ch.proj || !ch.proj.isValid) {
+            activeDebrisChunks.splice(i, 1);
+            continue;
+        }
+        ch.ticksLeft--;
+        if (ch.ticksLeft <= 0) {
+            try { ch.proj.remove(); } catch { }
+            activeDebrisChunks.splice(i, 1);
+            continue;
+        }
+        try {
+            const p = ch.proj.location;
+            ch.proj.teleport({ x: p.x, y: p.y + ch.vy, z: p.z });
+            ch.vy -= 0.06;
+        } catch {
+            try { ch.proj.remove(); } catch { }
+            activeDebrisChunks.splice(i, 1);
+        }
+    }
+
+    // 前進する3WAY地割れ波の更新
+    for (let i = activeFissureWaves.length - 1; i >= 0; i--) {
+        const f = activeFissureWaves[i];
+        f.tickTimer++;
+        if (f.tickTimer < 2) continue;
+        f.tickTimer = 0;
+
+        let dim;
+        try {
+            dim = world.getDimension(f.dimName);
+        } catch {
+            activeFissureWaves.splice(i, 1);
+            continue;
+        }
+
+        const dir = yawToDir(f.yaw);
+        const dist = 2.0 + f.step * 2.05;
+        const fx = f.originX + dir.x * dist;
+        const fz = f.originZ + dir.z * dist;
+        const fy = findGroundY(dim, fx, f.originY, fz);
+
+        if (fy === null) {
+            activeFissureWaves.splice(i, 1);
+            continue;
+        }
+
+        const point = { x: fx, y: fy + 0.15, z: fz };
+
+        // 地面から石・丸石・土ブロックが跳ね上がる物理演出
+        try {
+            const tags = ["stone", "cobblestone", "dirt"];
+            const idxMap = { dirt: 4, stone: 5, cobblestone: 6 };
+            const chosen = tags[(f.step + i) % tags.length];
+            const chunk = dim.spawnEntity("cw:projectile", point);
+            chunk.addTag(`owner_${f.bossId}`);
+            chunk.addTag(chosen);
+            chunk.setProperty("cw:scale", 0.85);
+            chunk.setProperty("cw:tex_index", idxMap[chosen]);
+            chunk.setRotation({ x: 18, y: (f.yaw + f.step * 35) % 360 });
+            activeDebrisChunks.push({ proj: chunk, vy: 0.22, ticksLeft: 7 });
+
+            dim.spawnParticle("minecraft:basic_smoke_particle", { x: fx, y: fy + 0.5, z: fz });
+            if (f.step % 2 === 1) {
+                dim.playSound("dig.stone", point, { volume: 1.2, pitch: 0.65 });
+            }
+        } catch { }
+
+        const boss = world.getEntity(f.bossId);
+        const dmgOpts = boss && boss.isValid
+            ? { cause: EntityDamageCause.entityAttack, damagingEntity: boss }
+            : { cause: EntityDamageCause.entityAttack };
+
+        try {
+            const victims = dim.getEntities({
+                location: point,
+                maxDistance: 2.1,
+                excludeFamilies: ["winter", "inanimate", "projectile"],
+                excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
+            });
+
+            for (const v of victims) {
+                if (!v || !v.isValid || v.id === f.bossId) continue;
+                if (f.hitIds.has(v.id)) continue;
+                f.hitIds.add(v.id);
+
+                try {
+                    v.applyDamage(P2_FISSURE_DAMAGE, dmgOpts);
+                    v.applyImpulse({
+                        x: dir.x * 0.55,
+                        y: 0.82,
+                        z: dir.z * 0.55
+                    });
+                    dim.spawnParticle("minecraft:crit_emitter", {
+                        x: v.location.x,
+                        y: v.location.y + 1.0,
+                        z: v.location.z
+                    });
+                } catch { }
+            }
+        } catch { }
+
+        f.step++;
+        if (f.step > f.maxSteps) {
+            activeFissureWaves.splice(i, 1);
+        }
+    }
+}
+
 // ============================================================================
 // 被弾時のトリッキーショートブリンク（第1形態のみ）＆ HP=0 第2形態移行バックアップ
 // ============================================================================
@@ -1226,27 +1722,47 @@ world.afterEvents.entityHurt.subscribe((ev) => {
     if (Math.random() > 0.38) return;
 
     const dim = boss.dimension;
-    const oldLoc = { ...boss.location };
-    const anchor = ev.damageSource?.damagingEntity?.isValid
-        ? ev.damageSource.damagingEntity.location
-        : oldLoc;
+    const loc = boss.location;
+    const attacker = ev.damageSource?.damagingEntity;
+    let baseYaw = boss.getRotation().y;
+    if (attacker && attacker.isValid) {
+        const dx = attacker.location.x - loc.x;
+        const dz = attacker.location.z - loc.z;
+        if (Math.hypot(dx, dz) > 0.2) {
+            baseYaw = dirToYaw(dx, dz);
+        }
+    }
 
-    const dest = findSafeBlinkPosition(dim, anchor, 4.5, 6.5, 8);
-    if (!dest) return;
+    // テレポートではなく物理ステップ跳躍で回避させることで地面・壁へのめり込みを完全に防止
+    const candidates = [
+        yawToDir(baseYaw + (Math.random() < 0.5 ? -105 : 105)),
+        yawToDir(baseYaw + (Math.random() < 0.5 ? 105 : -105)),
+        yawToDir(baseYaw + 180)
+    ];
+
+    let chosenDir = null;
+    for (const c of candidates) {
+        if (!checkWideTerrainAhead(dim, loc, c.x, c.z, 2.0, 0.6).hitWall) {
+            chosenDir = c;
+            break;
+        }
+    }
+    if (!chosenDir) return;
 
     data.reactiveBlinkCd = P1_REACTIVE_BLINK_COOLDOWN;
     try {
-        dim.spawnParticle("minecraft:end_rod", { x: oldLoc.x, y: oldLoc.y + 0.6, z: oldLoc.z });
-        dim.spawnParticle("minecraft:witch_spell_emitter", { x: oldLoc.x, y: oldLoc.y + 0.5, z: oldLoc.z });
-        dim.playSound("mob.shulker.teleport", oldLoc, { volume: 1.0, pitch: 1.4 });
+        dim.spawnParticle("minecraft:end_rod", { x: loc.x, y: loc.y + 0.6, z: loc.z });
+        dim.spawnParticle("minecraft:witch_spell_emitter", { x: loc.x, y: loc.y + 0.5, z: loc.z });
+        dim.playSound("mob.shulker.teleport", loc, { volume: 1.0, pitch: 1.4 });
+        dim.playSound("mob.sheep.say", loc, { volume: 1.1, pitch: 1.45 });
 
-        const dx = anchor.x - dest.x;
-        const dz = anchor.z - dest.z;
-        const faceYaw = Math.hypot(dx, dz) > 0.2 ? dirToYaw(dx, dz) : boss.getRotation().y;
-        boss.teleport(dest, { rotation: { x: 0, y: faceYaw } });
-
-        dim.spawnParticle("minecraft:end_rod", { x: dest.x, y: dest.y + 0.6, z: dest.z });
-        dim.playSound("mob.sheep.say", dest, { volume: 1.1, pitch: 1.45 });
+        const vel = boss.getVelocity();
+        boss.setRotation({ x: 0, y: baseYaw });
+        boss.applyImpulse({
+            x: chosenDir.x * 1.05 - vel.x,
+            y: 0.34,
+            z: chosenDir.z * 1.05 - vel.z
+        });
     } catch { }
 });
 
@@ -1283,6 +1799,7 @@ system.runInterval(() => {
     tickHomingOrbs();
     tickMagicCircles();
     tickPendingQuakeRings();
+    tickFissureWavesAndDebris();
 
     const activeBossIds = new Set();
 
@@ -1323,7 +1840,9 @@ system.runInterval(() => {
                     jumpTargetX: boss.location.x,
                     jumpTargetY: boss.location.y,
                     jumpTargetZ: boss.location.z,
-                    bodyPressSlammed: false
+                    bodyPressSlammed: false,
+                    grabbedVictimId: null,
+                    grabSlammed: false
                 };
                 sheepStates.set(boss.id, data);
             }
@@ -1350,6 +1869,9 @@ system.runInterval(() => {
                 // 岩石持ち上げ以外へ移ったら手持ち演出用プロジェクタイルを確実に片付ける
                 if (data.lastState === 7 && state !== 8) {
                     removeHeldBoulder(data);
+                }
+                if (data.lastState === 18 && state !== 18) {
+                    data.grabbedVictimId = null;
                 }
 
                 data.stateTicks = 0;
@@ -1497,6 +2019,34 @@ system.runInterval(() => {
             } else if (state === 12) {
                 // 第2形態・超高度ジャンプ＆メテオボディプレス落下
                 runBodyPressSlamTick(boss, data);
+            } else if (state === 13) {
+                // 第2形態・爆風サンダークラップ構え
+                if (target && target.isValid) {
+                    aimTowardTarget(boss, data, target, 0.55);
+                    boss.setRotation({ x: 0, y: data.yaw });
+                }
+            } else if (state === 14) {
+                // 第2形態・爆風サンダークラップ発動
+                if (data.stateTicks === 3) {
+                    executeThunderClap(boss, data);
+                }
+            } else if (state === 15) {
+                // 第2形態・大地粉砕ハンマー構え
+                if (target && target.isValid) {
+                    aimTowardTarget(boss, data, target, 0.5);
+                    boss.setRotation({ x: 0, y: data.yaw });
+                }
+            } else if (state === 16) {
+                // 第2形態・大地粉砕3WAY地割れ発動
+                if (data.stateTicks === 4) {
+                    executeFissureHammerSlam(boss, data);
+                }
+            } else if (state === 17) {
+                // 第2形態・プロレス掴み踏み込み
+                runGrabLungeTick(boss, data, target);
+            } else if (state === 18) {
+                // 第2形態・ジャイアントスイング＆パワーボム叩きつけ
+                runGrabSlamTick(boss, data);
             }
         }
     }

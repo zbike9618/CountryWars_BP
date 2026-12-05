@@ -1,7 +1,7 @@
 import { world, system, EntityDamageCause, GameMode } from "@minecraft/server";
 import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 
-const BOSS_IDS = ["cw:boss_reindeer", "cw:dear"];
+const BOSS_IDS = ["cw:dear"];
 
 // 行動2（突進）パラメータ
 const CHARGE_SPEED_P1 = 1.30;
