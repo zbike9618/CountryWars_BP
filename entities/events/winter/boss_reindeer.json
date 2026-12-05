@@ -471,8 +471,11 @@
         "should_darken_sky": false
       },
       "minecraft:collision_box": {
-        "width": 1.2,
-        "height": 2.2
+        "width": 0.9,
+        "height": 1.6
+      },
+      "minecraft:scale": {
+        "value": 2.1
       },
       "minecraft:health": {
         "max": 300,
@@ -896,11 +899,10 @@
         ]
       },
       "minecraft:behavior.nearest_attackable_target": {
-        "priority": 4,
-        "must_see": true,
-        "within_radius": 32,
+        "priority": 2,
+        "must_see": false,
+        "within_radius": 36,
         "reselect_targets": true,
-        "must_see_forget_duration": 15,
         "entity_types": [
           {
             "filters": {

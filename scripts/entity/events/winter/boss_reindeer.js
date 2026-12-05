@@ -1,7 +1,7 @@
 import { world, system, EntityDamageCause, GameMode } from "@minecraft/server";
 import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 
-const BOSS_ID = "cw:boss_reindeer";
+const BOSS_IDS = ["cw:boss_reindeer", "cw:dear"];
 
 // 行動2（突進）パラメータ
 const CHARGE_SPEED_P1 = 1.25;
@@ -296,7 +296,7 @@ function spawnFrostSlashWaves(boss, baseYaw, isPhase2) {
             type: "cw:projectile",
             customId,
             tag: "blue_ice",
-            scale: 0.7,
+            scale: 0.85,
             spin: true,
             speed,
             radius,
@@ -304,9 +304,9 @@ function spawnFrostSlashWaves(boss, baseYaw, isPhase2) {
             penetrateEntity: true,
             excludeFamilies: ["winter", "inanimate", "projectile"],
             startPos: {
-                x: loc.x + dir.x * 0.8,
-                y: startY - 0.3,
-                z: loc.z + dir.z * 0.8
+                x: loc.x + dir.x * 1.4,
+                y: startY + 0.1,
+                z: loc.z + dir.z * 1.4
             },
             direction: {
                 x: dir.x,
@@ -633,9 +633,13 @@ system.runInterval(() => {
     }
 
     for (const dimName of DIMENSIONS) {
-        let bosses;
+        let bosses = [];
         try {
-            bosses = world.getDimension(dimName).getEntities({ type: BOSS_ID });
+            const dim = world.getDimension(dimName);
+            for (const bid of BOSS_IDS) {
+                const found = dim.getEntities({ type: bid });
+                if (found.length > 0) bosses.push(...found);
+            }
         } catch {
             continue;
         }
