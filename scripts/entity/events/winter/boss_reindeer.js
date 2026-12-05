@@ -672,7 +672,9 @@ function runUltimateImpact(boss) {
                     z: (dz / dist) * 1.35
                 });
                 victim.addEffect("slowness", 80, { amplifier: 3, showParticles: true });
-                victim.addEffect("blindness", 60, { amplifier: 0, showParticles: true });
+                if (dist <= 4.5) {
+                    victim.addEffect("blindness", 60, { amplifier: 0, showParticles: true });
+                }
             } catch { }
         }
     } catch { }

@@ -117,7 +117,7 @@
       "cw:skill_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 6.0,
+          "time": 4.2,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -127,7 +127,7 @@
       "cw:skill_cooldown_p2": {
         "minecraft:timer": {
           "looping": false,
-          "time": 4.0,
+          "time": 2.8,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -662,10 +662,69 @@
                   "value": true
                 },
                 {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 2
+                    },
+                    {
+                      "test": "actor_health",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 375
+                    }
+                  ]
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 1
+                    },
+                    {
+                      "test": "bool_property",
+                      "domain": "cw:ult_ready",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 6.0
+                }
+              ]
+            },
+            "event": "cw:choose_skill_close"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
                   "test": "int_property",
-                  "domain": "cw:last_skill",
-                  "operator": "!=",
-                  "value": 3
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
                 },
                 {
                   "test": "has_target",
@@ -676,228 +735,59 @@
                   "test": "on_ground",
                   "subject": "self",
                   "value": true
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 2
+                    },
+                    {
+                      "test": "actor_health",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 375
+                    }
+                  ]
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 1
+                    },
+                    {
+                      "test": "bool_property",
+                      "domain": "cw:ult_ready",
+                      "value": false
+                    },
+                    {
+                      "test": "target_distance",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 14.0
+                    }
+                  ]
                 },
                 {
                   "test": "target_distance",
                   "subject": "self",
                   "operator": ">",
-                  "value": 12.0
+                  "value": 6.0
                 },
                 {
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 22.0
+                  "value": 24.0
                 }
               ]
             },
-            "event": "cw:start_frost_slash"
-          },
-          {
-            "filters": {
-              "all_of": [
-                {
-                  "test": "int_property",
-                  "domain": "cw:action_state",
-                  "operator": "==",
-                  "value": 0
-                },
-                {
-                  "test": "bool_property",
-                  "domain": "cw:skill_ready",
-                  "value": true
-                },
-                {
-                  "test": "int_property",
-                  "domain": "cw:last_skill",
-                  "operator": "==",
-                  "value": 2
-                },
-                {
-                  "test": "has_target",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "on_ground",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": ">",
-                  "value": 5.5
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": "<=",
-                  "value": 12.0
-                }
-              ]
-            },
-            "event": "cw:start_frost_slash"
-          },
-          {
-            "filters": {
-              "all_of": [
-                {
-                  "test": "int_property",
-                  "domain": "cw:action_state",
-                  "operator": "==",
-                  "value": 0
-                },
-                {
-                  "test": "bool_property",
-                  "domain": "cw:skill_ready",
-                  "value": true
-                },
-                {
-                  "test": "has_target",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "on_ground",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": ">",
-                  "value": 5.5
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": "<=",
-                  "value": 20.0
-                }
-              ]
-            },
-            "event": "cw:start_charge"
-          },
-          {
-            "filters": {
-              "all_of": [
-                {
-                  "test": "int_property",
-                  "domain": "cw:action_state",
-                  "operator": "==",
-                  "value": 0
-                },
-                {
-                  "test": "bool_property",
-                  "domain": "cw:skill_ready",
-                  "value": true
-                },
-                {
-                  "test": "int_property",
-                  "domain": "cw:last_skill",
-                  "operator": "==",
-                  "value": 1
-                },
-                {
-                  "test": "has_target",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "on_ground",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": ">=",
-                  "value": 2.0
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": "<=",
-                  "value": 5.5
-                }
-              ]
-            },
-            "event": "cw:start_charge"
-          },
-          {
-            "filters": {
-              "all_of": [
-                {
-                  "test": "int_property",
-                  "domain": "cw:action_state",
-                  "operator": "==",
-                  "value": 0
-                },
-                {
-                  "test": "bool_property",
-                  "domain": "cw:skill_ready",
-                  "value": true
-                },
-                {
-                  "test": "int_property",
-                  "domain": "cw:last_skill",
-                  "operator": "==",
-                  "value": 2
-                },
-                {
-                  "test": "has_target",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "on_ground",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": "<=",
-                  "value": 5.5
-                }
-              ]
-            },
-            "event": "cw:start_frost_slash"
-          },
-          {
-            "filters": {
-              "all_of": [
-                {
-                  "test": "int_property",
-                  "domain": "cw:action_state",
-                  "operator": "==",
-                  "value": 0
-                },
-                {
-                  "test": "bool_property",
-                  "domain": "cw:skill_ready",
-                  "value": true
-                },
-                {
-                  "test": "has_target",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "on_ground",
-                  "subject": "self",
-                  "value": true
-                },
-                {
-                  "test": "target_distance",
-                  "subject": "self",
-                  "operator": "<=",
-                  "value": 5.5
-                }
-              ]
-            },
-            "event": "cw:start_roar_stomp"
+            "event": "cw:choose_skill_ranged"
           }
         ]
       },
@@ -1042,6 +932,34 @@
           "cw:skill_ready": true
         }
       },
+      "cw:choose_skill_close": {
+        "randomize": [
+          {
+            "weight": 40,
+            "trigger": "cw:start_frost_slash"
+          },
+          {
+            "weight": 30,
+            "trigger": "cw:start_charge"
+          },
+          {
+            "weight": 30,
+            "trigger": "cw:start_roar_stomp"
+          }
+        ]
+      },
+      "cw:choose_skill_ranged": {
+        "randomize": [
+          {
+            "weight": 60,
+            "trigger": "cw:start_frost_slash"
+          },
+          {
+            "weight": 40,
+            "trigger": "cw:start_charge"
+          }
+        ]
+      },
       "cw:enter_phase2": {
         "remove": {
           "component_groups": [
@@ -1161,8 +1079,8 @@
                 "particle minecraft:knockback_roar_particle ~ ~1.8 ~",
                 "particle minecraft:sonic_explosion ~ ~2.0 ~",
                 "camerashake add @a[r=14] 0.2 0.45 rotational",
-                "effect @a[r=10] blindness 5 0 true",
-                "effect @e[r=10,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] slowness 5 2 true"
+                "effect @a[r=4.2] blindness 4 0 true",
+                "effect @e[r=6.5,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] slowness 5 2 true"
               ]
             }
           },
@@ -1180,8 +1098,8 @@
                 "particle minecraft:knockback_roar_particle ~ ~1.8 ~",
                 "particle minecraft:sonic_explosion ~ ~2.0 ~",
                 "camerashake add @a[r=16] 0.3 0.5 rotational",
-                "effect @a[r=12] blindness 6 0 true",
-                "effect @e[r=12,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] slowness 6 3 true"
+                "effect @a[r=5.2] blindness 5 0 true",
+                "effect @e[r=8,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] slowness 6 3 true"
               ]
             }
           }
