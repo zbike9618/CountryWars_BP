@@ -202,6 +202,13 @@ function findBossTarget(boss) {
     const loc = boss.location;
 
     try {
+        const rivals = dim.getEntities({
+            location: loc,
+            maxDistance: 36,
+            families: ["zodiac_sheep"]
+        });
+        if (rivals.length > 0) return rivals[0];
+
         const survivalPlayers = dim.getPlayers({
             location: loc,
             maxDistance: 28,
@@ -319,7 +326,7 @@ function spawnFrostSlashWaves(boss, baseYaw, isPhase2) {
             radius,
             maxLife,
             penetrateEntity: true,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["dear", "inanimate", "projectile"],
             startPos: {
                 x: loc.x + dir.x * 1.4,
                 y: startY + 0.1,
@@ -588,7 +595,7 @@ function runChargeRushTick(boss, data, damageAmount, isPhase2) {
         const victims = dim.getEntities({
             location: hitCenter,
             maxDistance: 2.35,
-            excludeFamilies: ["winter", "inanimate"],
+            excludeFamilies: ["dear", "inanimate"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow"]
         });
 
@@ -647,7 +654,7 @@ function runUltimateImpact(boss) {
         const victims = dim.getEntities({
             location: loc,
             maxDistance: 9.5,
-            excludeFamilies: ["winter", "inanimate"],
+            excludeFamilies: ["dear", "inanimate"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow"]
         });
 
@@ -720,7 +727,7 @@ function tickFrostTrails() {
             const victims = dim.getEntities({
                 location: { x: t.x, y: t.y + 0.3, z: t.z },
                 maxDistance: 1.85,
-                excludeFamilies: ["winter", "inanimate"],
+                excludeFamilies: ["dear", "inanimate"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow"]
             });
 
@@ -779,7 +786,7 @@ function tickPendingFrostRings() {
             const victims = dim.getEntities({
                 location: { x: r.cx, y: r.cy, z: r.cz },
                 maxDistance: r.outerR,
-                excludeFamilies: ["winter", "inanimate"],
+                excludeFamilies: ["dear", "inanimate"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow"]
             });
 
@@ -1105,7 +1112,7 @@ system.runInterval(() => {
                         const pullTargets = dim.getEntities({
                             location: loc,
                             maxDistance: 13.5,
-                            excludeFamilies: ["winter", "inanimate"],
+                            excludeFamilies: ["dear", "inanimate"],
                             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow"]
                         });
 

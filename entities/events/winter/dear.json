@@ -64,15 +64,13 @@
         "minecraft:movement": {
           "value": 0.31
         },
-        "minecraft:attack": {
-          "damage": 14
-        },
         "minecraft:knockback_resistance": {
           "value": 0.6
         },
-        "minecraft:behavior.melee_box_attack": {
+        "minecraft:behavior.move_towards_target": {
           "priority": 3,
-          "speed_multiplier": 1.2
+          "within_radius": 36.0,
+          "speed_multiplier": 1.15
         },
         "minecraft:behavior.random_stroll": {
           "priority": 7,
@@ -89,17 +87,15 @@
       },
       "cw:state_phase2_normal": {
         "minecraft:movement": {
-          "value": 0.38
-        },
-        "minecraft:attack": {
-          "damage": 19
+          "value": 0.36
         },
         "minecraft:knockback_resistance": {
           "value": 0.75
         },
-        "minecraft:behavior.melee_box_attack": {
+        "minecraft:behavior.move_towards_target": {
           "priority": 3,
-          "speed_multiplier": 1.35
+          "within_radius": 36.0,
+          "speed_multiplier": 1.25
         },
         "minecraft:behavior.random_stroll": {
           "priority": 7,
@@ -117,7 +113,7 @@
       "cw:skill_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 4.2,
+          "time": 3.5,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -507,9 +503,6 @@
         "max": 750,
         "value": 750
       },
-      "minecraft:attack": {
-        "damage": 14
-      },
       "minecraft:knockback_resistance": {
         "value": 0.6
       },
@@ -814,7 +807,7 @@
                   "test": "is_family",
                   "subject": "other",
                   "operator": "!=",
-                  "value": "winter"
+                  "value": "dear"
                 }
               ]
             },
@@ -825,9 +818,18 @@
       "minecraft:behavior.nearest_attackable_target": {
         "priority": 2,
         "must_see": false,
-        "within_radius": 36,
+        "within_radius": 40,
         "reselect_targets": true,
         "entity_types": [
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "zodiac_sheep"
+            },
+            "max_dist": 40
+          },
           {
             "filters": {
               "all_of": [
@@ -835,7 +837,7 @@
                   "test": "is_family",
                   "subject": "other",
                   "operator": "!=",
-                  "value": "winter"
+                  "value": "dear"
                 },
                 {
                   "test": "is_family",
@@ -1080,7 +1082,7 @@
                 "particle minecraft:sonic_explosion ~ ~2.0 ~",
                 "camerashake add @a[r=14] 0.2 0.45 rotational",
                 "effect @a[r=4.2] blindness 4 0 true",
-                "effect @e[r=6.5,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] slowness 5 2 true"
+                "effect @e[r=6.5,rm=0.1,family=!dear,family=!inanimate,type=!item,type=!xp_orb,type=!cw:projectile] slowness 5 2 true"
               ]
             }
           },
@@ -1099,7 +1101,7 @@
                 "particle minecraft:sonic_explosion ~ ~2.0 ~",
                 "camerashake add @a[r=16] 0.3 0.5 rotational",
                 "effect @a[r=5.2] blindness 5 0 true",
-                "effect @e[r=8,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] slowness 6 3 true"
+                "effect @e[r=8,rm=0.1,family=!dear,family=!inanimate,type=!item,type=!xp_orb,type=!cw:projectile] slowness 6 3 true"
               ]
             }
           }
@@ -1151,7 +1153,7 @@
             "particle minecraft:snowflake_particle ~1.5 ~0.4 ~-1.5",
             "particle minecraft:snowflake_particle ~-1.5 ~0.4 ~-1.5",
             "camerashake add @a[r=14] 0.4 0.45 positional",
-            "damage @e[r=6.5,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] 34 entity_attack entity @s"
+            "damage @e[r=6.5,rm=0.1,family=!dear,family=!inanimate,type=!item,type=!xp_orb,type=!cw:projectile] 34 entity_attack entity @s"
           ]
         }
       },

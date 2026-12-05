@@ -66,9 +66,6 @@
         "minecraft:movement": {
           "value": 0.30
         },
-        "minecraft:attack": {
-          "damage": 9
-        },
         "minecraft:knockback_resistance": {
           "value": 0.35
         },
@@ -77,9 +74,18 @@
           "entity_types": [
             {
               "filters": {
-                "test": "is_family",
-                "subject": "other",
-                "value": "player"
+                "any_of": [
+                  {
+                    "test": "is_family",
+                    "subject": "other",
+                    "value": "player"
+                  },
+                  {
+                    "test": "is_family",
+                    "subject": "other",
+                    "value": "dear"
+                  }
+                ]
               },
               "max_dist": 4.5,
               "walk_speed_multiplier": 1.15,
@@ -87,9 +93,10 @@
             }
           ]
         },
-        "minecraft:behavior.melee_box_attack": {
+        "minecraft:behavior.move_towards_target": {
           "priority": 4,
-          "speed_multiplier": 1.1
+          "within_radius": 34.0,
+          "speed_multiplier": 1.0
         },
         "minecraft:behavior.random_stroll": {
           "priority": 7,
@@ -200,14 +207,12 @@
         "minecraft:movement": {
           "value": 0.24
         },
-        "minecraft:attack": {
-          "damage": 22
-        },
         "minecraft:knockback_resistance": {
           "value": 0.85
         },
-        "minecraft:behavior.melee_box_attack": {
+        "minecraft:behavior.move_towards_target": {
           "priority": 3,
+          "within_radius": 36.0,
           "speed_multiplier": 1.05
         },
         "minecraft:behavior.random_stroll": {
@@ -226,7 +231,7 @@
       "cw:p2_skill_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 3.6,
+          "time": 3.0,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -820,7 +825,7 @@
                   "test": "is_family",
                   "subject": "other",
                   "operator": "!=",
-                  "value": "winter"
+                  "value": "zodiac_sheep"
                 }
               ]
             },
@@ -831,9 +836,18 @@
       "minecraft:behavior.nearest_attackable_target": {
         "priority": 2,
         "must_see": false,
-        "within_radius": 36,
+        "within_radius": 40,
         "reselect_targets": true,
         "entity_types": [
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "dear"
+            },
+            "max_dist": 40
+          },
           {
             "filters": {
               "all_of": [
@@ -841,7 +855,7 @@
                   "test": "is_family",
                   "subject": "other",
                   "operator": "!=",
-                  "value": "winter"
+                  "value": "zodiac_sheep"
                 },
                 {
                   "test": "is_family",

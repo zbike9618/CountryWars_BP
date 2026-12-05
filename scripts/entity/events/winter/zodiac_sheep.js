@@ -240,6 +240,13 @@ function findBossTarget(boss) {
     const loc = boss.location;
 
     try {
+        const rivals = dim.getEntities({
+            location: loc,
+            maxDistance: 38,
+            families: ["dear"]
+        });
+        if (rivals.length > 0) return rivals[0];
+
         const survivalPlayers = dim.getPlayers({
             location: loc,
             maxDistance: 30,
@@ -375,7 +382,7 @@ projectileHit.subscribe("cw:macho_sheep_boulder", (projectile, { hitEntity, sour
         const victims = dim.getEntities({
             location: pos,
             maxDistance: 4.5,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
 
@@ -610,7 +617,7 @@ function fireBlinkFanBolts(boss, data) {
             speed: 1.08,
             radius: 0.55,
             maxLife: 26,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             startPos: {
                 x: loc.x + dir.x * 1.1,
                 y: startY,
@@ -702,7 +709,7 @@ function executeHookHit(boss, data, damage, isUppercut) {
         const victims = dim.getEntities({
             location: center,
             maxDistance: hitRadius,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
 
@@ -787,8 +794,8 @@ function updateHeldBoulder(boss, data) {
             prop.addTag(`owner_${boss.id}`);
             prop.addTag(data.heldBoulderTag);
             prop.setProperty("cw:scale", 1.55);
-            const idxMap = { stone: 5, cobblestone: 6, obsidian: 7 };
-            prop.setProperty("cw:tex_index", idxMap[data.heldBoulderTag] ?? 7);
+            const idxMap = { stone: 6, cobblestone: 7, obsidian: 8 };
+            prop.setProperty("cw:tex_index", idxMap[data.heldBoulderTag] ?? 8);
             data.heldBoulderId = prop.id;
         } catch { }
         return;
@@ -850,7 +857,7 @@ function throwGiantBoulder(boss, data) {
         gravity: 0.014,
         radius: 0.95,
         maxLife: 45,
-        excludeFamilies: ["winter", "inanimate", "projectile"],
+        excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
         startPos,
         direction: { x: dirX, y: dirY, z: dirZ },
         onTick: (proj) => {
@@ -904,7 +911,7 @@ function runLariatChargeTick(boss, data) {
         const victims = dim.getEntities({
             location: hitCenter,
             maxDistance: 2.75,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
 
@@ -1004,7 +1011,7 @@ function executeBodyPressImpact(boss) {
         const victims = dim.getEntities({
             location: loc,
             maxDistance: 7.5,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
 
@@ -1069,7 +1076,7 @@ function executeThunderClap(boss, data) {
         const closeVictims = dim.getEntities({
             location: clapPos,
             maxDistance: 3.6,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
         for (const v of closeVictims) {
@@ -1110,7 +1117,7 @@ function executeThunderClap(boss, data) {
             radius: 1.0,
             maxLife: 15,
             penetrateEntity: true,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             startPos: {
                 x: loc.x + dir.x * 1.8,
                 y: clapPos.y,
@@ -1155,7 +1162,7 @@ function executeFissureHammerSlam(boss, data) {
         const near = dim.getEntities({
             location: slamPos,
             maxDistance: 3.4,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
         for (const v of near) {
@@ -1223,7 +1230,7 @@ function runGrabLungeTick(boss, data, target) {
         const candidates = dim.getEntities({
             location: grabCenter,
             maxDistance: 2.35,
-            excludeFamilies: ["winter", "inanimate", "projectile"],
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
 
@@ -1307,7 +1314,7 @@ function runGrabSlamTick(boss, data) {
             const bystanders = dim.getEntities({
                 location: slamPos,
                 maxDistance: 4.5,
-                excludeFamilies: ["winter", "inanimate", "projectile"],
+                excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
             });
             for (const b of bystanders) {
@@ -1406,7 +1413,7 @@ function tickHomingOrbs() {
             const hits = dim.getEntities({
                 location: nextPos,
                 maxDistance: 1.15,
-                excludeFamilies: ["winter", "inanimate", "projectile"],
+                excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
             });
             for (const h of hits) {
@@ -1508,7 +1515,7 @@ function tickMagicCircles() {
             const victims = dim.getEntities({
                 location: { x: c.x, y: c.y, z: c.z },
                 maxDistance: c.radius,
-                excludeFamilies: ["winter", "inanimate", "projectile"],
+                excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
             });
 
@@ -1563,7 +1570,7 @@ function tickPendingQuakeRings() {
             const victims = dim.getEntities({
                 location: { x: q.cx, y: q.cy, z: q.cz },
                 maxDistance: q.outerR,
-                excludeFamilies: ["winter", "inanimate", "projectile"],
+                excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
             });
 
@@ -1646,7 +1653,7 @@ function tickFissureWavesAndDebris() {
         // 地面から石・丸石・土ブロックが跳ね上がる物理演出
         try {
             const tags = ["stone", "cobblestone", "dirt"];
-            const idxMap = { dirt: 4, stone: 5, cobblestone: 6 };
+            const idxMap = { dirt: 5, stone: 6, cobblestone: 7 };
             const chosen = tags[(f.step + i) % tags.length];
             const chunk = dim.spawnEntity("cw:projectile", point);
             chunk.addTag(`owner_${f.bossId}`);
@@ -1671,7 +1678,7 @@ function tickFissureWavesAndDebris() {
             const victims = dim.getEntities({
                 location: point,
                 maxDistance: 2.1,
-                excludeFamilies: ["winter", "inanimate", "projectile"],
+                excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
             });
 
