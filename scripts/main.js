@@ -13,6 +13,7 @@ import "./utils/bank"
 import "./plugin_controller"
 import "./utils/chest_protection.js"
 import "./events/givecandy.js"
+import "./utils/web_command.js"
 
 
 world.afterEvents.worldLoad.subscribe(() => {
