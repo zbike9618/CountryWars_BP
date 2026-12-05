@@ -62,10 +62,10 @@
     "component_groups": {
       "cw:state_normal": {
         "minecraft:movement": {
-          "value": 0.30
+          "value": 0.31
         },
         "minecraft:attack": {
-          "damage": 8
+          "damage": 14
         },
         "minecraft:knockback_resistance": {
           "value": 0.6
@@ -89,10 +89,10 @@
       },
       "cw:state_phase2_normal": {
         "minecraft:movement": {
-          "value": 0.36
+          "value": 0.38
         },
         "minecraft:attack": {
-          "damage": 11
+          "damage": 19
         },
         "minecraft:knockback_resistance": {
           "value": 0.75
@@ -473,7 +473,7 @@
       "cw:dodge_post_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 1.20,
+          "time": 0.55,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -504,11 +504,11 @@
         "value": 2.1
       },
       "minecraft:health": {
-        "max": 300,
-        "value": 300
+        "max": 750,
+        "value": 750
       },
       "minecraft:attack": {
-        "damage": 8
+        "damage": 14
       },
       "minecraft:knockback_resistance": {
         "value": 0.6
@@ -596,7 +596,7 @@
                   "test": "actor_health",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 150
+                  "value": 375
                 }
               ]
             },
@@ -1233,7 +1233,7 @@
             "particle minecraft:snowflake_particle ~1.5 ~0.4 ~-1.5",
             "particle minecraft:snowflake_particle ~-1.5 ~0.4 ~-1.5",
             "camerashake add @a[r=14] 0.4 0.45 positional",
-            "damage @e[r=6.5,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] 22 entity_attack entity @s"
+            "damage @e[r=6.5,rm=0.1,family=!winter,family=!inanimate,type=!item,type=!xp_orb] 34 entity_attack entity @s"
           ]
         }
       },

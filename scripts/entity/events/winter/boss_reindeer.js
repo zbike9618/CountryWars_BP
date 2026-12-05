@@ -4,25 +4,25 @@ import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 const BOSS_IDS = ["cw:boss_reindeer", "cw:dear"];
 
 // 行動2（突進）パラメータ
-const CHARGE_SPEED_P1 = 1.25;
-const CHARGE_SPEED_P2 = 1.48;
-const RUSH1_DAMAGE = 18;
-const RUSH2_DAMAGE = 20;
-const RUSH3_DAMAGE = 22;
+const CHARGE_SPEED_P1 = 1.30;
+const CHARGE_SPEED_P2 = 1.54;
+const RUSH1_DAMAGE = 26;
+const RUSH2_DAMAGE = 30;
+const RUSH3_DAMAGE = 34;
 
 // 行動3（氷角スラッシュ）パラメータ
-const SLASH_DAMAGE_P1 = 15;
-const SLASH_DAMAGE_P2 = 19;
+const SLASH_DAMAGE_P1 = 22;
+const SLASH_DAMAGE_P2 = 28;
 
 // 大技（絶対零度・大吹雪カタストロフ）パラメータ
-const ULT_CORE_DAMAGE = 32;
-const ULT_RING_DAMAGE = 20;
-const ULT_COOLDOWN_TICKS = 440; // 22秒
+const ULT_CORE_DAMAGE = 48;
+const ULT_RING_DAMAGE = 30;
+const ULT_COOLDOWN_TICKS = 420; // 21秒
 
-// 回避行動パラメータ
-const DODGE_SPEED = 1.22;
-const DODGE_COOLDOWN_P1 = 110; // 5.5秒
-const DODGE_COOLDOWN_P2 = 75;  // 3.75秒
+// 回避行動パラメータ（高頻度ステップ仕様）
+const DODGE_SPEED = 1.28;
+const DODGE_COOLDOWN_P1 = 44; // 2.2秒
+const DODGE_COOLDOWN_P2 = 28; // 1.4秒
 const INCOMING_PROJECTILE_TYPES = new Set([
     "minecraft:arrow",
     "minecraft:thrown_trident",
@@ -440,7 +440,7 @@ function tryDetectAndDodgeProjectile(boss, data, isPhase2) {
     try {
         const nearby = dim.getEntities({
             location: { x: loc.x, y: loc.y + 1.2, z: loc.z },
-            maxDistance: 9.0
+            maxDistance: 13.0
         });
 
         for (const ent of nearby) {
@@ -472,7 +472,7 @@ function tryDetectAndDodgeProjectile(boss, data, isPhase2) {
             if (dist < 0.8) continue;
 
             const dot = (toBossX / dist) * pnx + (toBossZ / dist) * pnz;
-            if (dot < 0.6) continue;
+            if (dot < 0.42) continue;
 
             // 弾道を向いた上で左右のうち弾線から離れる側へサイドステップ
             const faceYaw = dirToYaw(-pnx, -pnz);
@@ -487,6 +487,47 @@ function tryDetectAndDodgeProjectile(boss, data, isPhase2) {
     } catch { }
 
     return false;
+}
+
+function tryProactiveCombatDodge(boss, data, isPhase2) {
+    if (data.dodgeCooldownTicks > 0 || !boss.isOnGround) return false;
+    const target = findBossTarget(boss);
+    if (!target || !target.isValid) return false;
+
+    // クリエイティブの観戦者には勝手に跳ね回らないようサバイバル・モブ戦闘時を優先（ターゲット設定済みなら実行）
+    if (!boss.target && target.typeId === "minecraft:player") {
+        try {
+            const gm = target.getGameMode?.();
+            if (gm === GameMode.creative || gm === GameMode.spectator) return false;
+        } catch { }
+    }
+
+    const dx = target.location.x - boss.location.x;
+    const dz = target.location.z - boss.location.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 2.0 || dist > 13.5) return false;
+
+    // 10tickごとの判定で約32%（第2形態は約45%）の確率で自発的にサイドステップ／バックステップを織り交ぜる
+    const chance = isPhase2 ? 0.45 : 0.32;
+    if (Math.random() > chance) return false;
+
+    const faceYaw = dirToYaw(dx / dist, dz / dist);
+    const roll = Math.random();
+    let mode;
+    let dodgeVec;
+
+    if (dist <= 3.8 && roll < 0.4) {
+        mode = "back";
+        dodgeVec = { x: -(dx / dist), z: -(dz / dist) };
+    } else if (roll < 0.7) {
+        mode = "left";
+        dodgeVec = yawToDir(faceYaw - 85);
+    } else {
+        mode = "right";
+        dodgeVec = yawToDir(faceYaw + 85);
+    }
+
+    return tryTriggerDodge(boss, data, dodgeVec.x, dodgeVec.z, faceYaw, mode, isPhase2);
 }
 
 function runChargeRushTick(boss, data, damageAmount, isPhase2) {
@@ -691,7 +732,7 @@ function tickFrostTrails() {
                     const dmgOpts = boss && boss.isValid
                         ? { cause: EntityDamageCause.entityAttack, damagingEntity: boss }
                         : { cause: EntityDamageCause.freezing };
-                    victim.applyDamage(3, dmgOpts);
+                    victim.applyDamage(6, dmgOpts);
                 }
             }
         } catch { }
@@ -876,8 +917,8 @@ system.runInterval(() => {
             // 行動1（第2形態強化）：踏み鳴らし着弾時に外周へ広がる2段階の氷結リングを追加発生
             if (stompPulse && !data.lastStompPulse && isPhase2) {
                 const sharedStompHitIds = new Set();
-                scheduleFrostRing(dimName, boss.id, boss.location.x, boss.location.y, boss.location.z, 7, 5.8, 8.8, 7.3, 18, sharedStompHitIds);
-                scheduleFrostRing(dimName, boss.id, boss.location.x, boss.location.y, boss.location.z, 14, 8.8, 11.8, 10.3, 18, sharedStompHitIds);
+                scheduleFrostRing(dimName, boss.id, boss.location.x, boss.location.y, boss.location.z, 7, 5.8, 8.8, 7.3, 26, sharedStompHitIds);
+                scheduleFrostRing(dimName, boss.id, boss.location.x, boss.location.y, boss.location.z, 14, 8.8, 11.8, 10.3, 26, sharedStompHitIds);
             }
             data.lastStompPulse = stompPulse;
 
@@ -899,8 +940,11 @@ system.runInterval(() => {
             const vel = boss.getVelocity();
 
             if (state === 0) {
-                // 通常移動中：飛来する矢・弾への見切り回避チェック＆幅広段差での引っかかり防止アシスト
-                if (globalTick % 2 === 0 && tryDetectAndDodgeProjectile(boss, data, isPhase2)) {
+                // 通常移動中：飛来弾見切り回避（毎tick）＋戦闘中の自発フェイントステップ＋段差引っかかり防止アシスト
+                if (tryDetectAndDodgeProjectile(boss, data, isPhase2)) {
+                    continue;
+                }
+                if (globalTick % 10 === 0 && tryProactiveCombatDodge(boss, data, isPhase2)) {
                     continue;
                 }
                 const hSpeed = Math.hypot(vel.x, vel.z);
@@ -1182,10 +1226,10 @@ world.afterEvents.entityHurt.subscribe((ev) => {
         const dx = attacker.location.x - boss.location.x;
         const dz = attacker.location.z - boss.location.z;
         const dist = Math.hypot(dx, dz);
-        if (dist < 0.1 || dist > 10.0) return;
+        if (dist < 0.1 || dist > 16.0) return;
 
-        // 2連撃を受けた時、または一定確率で素早くステップ離脱
-        const chance = isPhase2 ? 0.55 : 0.38;
+        // 高確率で被弾に即反応してステップ回避
+        const chance = isPhase2 ? 0.90 : 0.75;
         if (data.recentHurtCount < 2 && Math.random() > chance) return;
 
         const faceYaw = dirToYaw(dx / dist, dz / dist);
