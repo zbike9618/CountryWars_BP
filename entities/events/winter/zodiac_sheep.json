@@ -1,0 +1,1307 @@
+{
+  "format_version": "1.26.50",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "cw:zodiac_sheep",
+      "is_summonable": true,
+      "is_spawnable": true,
+      "spawn_category": "monster",
+      "properties": {
+        "cw:initialized": {
+          "type": "bool",
+          "default": false
+        },
+        "cw:phase": {
+          "type": "int",
+          "range": [
+            1,
+            2
+          ],
+          "default": 1,
+          "client_sync": true
+        },
+        "cw:skill_ready": {
+          "type": "bool",
+          "default": true
+        },
+        "cw:ult_ready": {
+          "type": "bool",
+          "default": true
+        },
+        "cw:action_state": {
+          "type": "int",
+          "range": [
+            0,
+            15
+          ],
+          "default": 0,
+          "client_sync": true
+        }
+      }
+    },
+    "component_groups": {
+      "cw:p1_stats": {
+        "minecraft:scale": {
+          "value": 1.05
+        },
+        "minecraft:collision_box": {
+          "width": 0.9,
+          "height": 1.3
+        },
+        "minecraft:health": {
+          "max": 550,
+          "value": 550
+        },
+        "minecraft:boss": {
+          "name": "entity.cw:zodiac_sheep.name",
+          "hud_range": 48,
+          "should_darken_sky": false
+        }
+      },
+      "cw:p1_normal": {
+        "minecraft:movement": {
+          "value": 0.30
+        },
+        "minecraft:attack": {
+          "damage": 9
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.35
+        },
+        "minecraft:behavior.avoid_mob_type": {
+          "priority": 3,
+          "entity_types": [
+            {
+              "filters": {
+                "test": "is_family",
+                "subject": "other",
+                "value": "player"
+              },
+              "max_dist": 4.5,
+              "walk_speed_multiplier": 1.15,
+              "sprint_speed_multiplier": 1.25
+            }
+          ]
+        },
+        "minecraft:behavior.melee_box_attack": {
+          "priority": 4,
+          "speed_multiplier": 1.1
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 7,
+          "speed_multiplier": 0.85
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 8,
+          "look_distance": 12,
+          "probability": 0.85
+        },
+        "minecraft:behavior.random_look_around": {
+          "priority": 9
+        }
+      },
+      "cw:p1_skill_cooldown": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 3.0,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p1_casting_homing": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.9
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.20,
+          "time_down_event": {
+            "event": "cw:finish_p1_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p1_casting_blink": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.10,
+          "time_down_event": {
+            "event": "cw:finish_p1_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p1_casting_meteor": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.9
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.35,
+          "time_down_event": {
+            "event": "cw:finish_p1_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_stats": {
+        "minecraft:scale": {
+          "value": 1.85
+        },
+        "minecraft:collision_box": {
+          "width": 0.95,
+          "height": 2.1
+        },
+        "minecraft:health": {
+          "max": 900,
+          "value": 900
+        },
+        "minecraft:boss": {
+          "name": "entity.cw:zodiac_sheep_p2.name",
+          "hud_range": 56,
+          "should_darken_sky": true
+        }
+      },
+      "cw:p2_transforming": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 2.40,
+          "time_down_event": {
+            "event": "cw:finish_p2_transform",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_normal": {
+        "minecraft:movement": {
+          "value": 0.39
+        },
+        "minecraft:attack": {
+          "damage": 22
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.85
+        },
+        "minecraft:behavior.melee_box_attack": {
+          "priority": 3,
+          "speed_multiplier": 1.4
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 7,
+          "speed_multiplier": 0.95
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 8,
+          "look_distance": 14,
+          "probability": 0.9
+        },
+        "minecraft:behavior.random_look_around": {
+          "priority": 9
+        }
+      },
+      "cw:p2_skill_cooldown": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 2.5,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_rush_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.65,
+          "time_down_event": {
+            "event": "cw:p2_do_rush_combo",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_rush_combo": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.25,
+          "time_down_event": {
+            "event": "cw:finish_p2_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_rock_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.85,
+          "time_down_event": {
+            "event": "cw:p2_do_rock_throw",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_rock_throw": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.75,
+          "time_down_event": {
+            "event": "cw:finish_p2_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_lariat_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.70,
+          "time_down_event": {
+            "event": "cw:p2_do_lariat_charge",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_lariat_charge": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.75,
+          "time_down_event": {
+            "event": "cw:finish_p2_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_bodypress_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.20,
+          "time_down_event": {
+            "event": "cw:p2_do_bodypress_slam",
+            "target": "self"
+          }
+        }
+      },
+      "cw:p2_bodypress_slam": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.35,
+          "time_down_event": {
+            "event": "cw:finish_p2_skill",
+            "target": "self"
+          }
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "winter",
+          "zodiac_sheep",
+          "boss",
+          "monster",
+          "mob"
+        ]
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:navigation.walk": {
+        "can_walk": true,
+        "can_jump": true,
+        "can_path_over_water": true,
+        "avoid_water": true,
+        "avoid_damage_blocks": true
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.5625,
+        "controlled_value": 1.5625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:jump.static": {
+        "jump_power": 0.52
+      },
+      "minecraft:can_climb": {},
+      "minecraft:physics": {},
+      "minecraft:pushable_by_entity": {},
+      "minecraft:pushable_by_block": {},
+      "minecraft:breathable": {
+        "breathes_air": true,
+        "breathes_water": false,
+        "suffocate_time": 0,
+        "total_supply": 15
+      },
+      "minecraft:follow_range": {
+        "value": 64
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "on_damage": {
+              "filters": {
+                "test": "int_property",
+                "domain": "cw:action_state",
+                "operator": "==",
+                "value": 4
+              }
+            },
+            "deals_damage": "no"
+          },
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          },
+          {
+            "on_damage": {
+              "filters": {
+                "all_of": [
+                  {
+                    "test": "int_property",
+                    "domain": "cw:phase",
+                    "operator": "==",
+                    "value": 1
+                  },
+                  {
+                    "test": "has_damage",
+                    "value": "fatal"
+                  },
+                  {
+                    "test": "has_damage",
+                    "operator": "!=",
+                    "value": "self_destruct"
+                  },
+                  {
+                    "test": "has_damage",
+                    "operator": "!=",
+                    "value": "void"
+                  }
+                ]
+              },
+              "event": "cw:start_p2_transform",
+              "target": "self"
+            },
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:environment_sensor": {
+        "triggers": [
+          {
+            "filters": {
+              "test": "bool_property",
+              "domain": "cw:initialized",
+              "value": false
+            },
+            "event": "minecraft:entity_spawned"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 1
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 7.0
+                }
+              ]
+            },
+            "event": "cw:p1_choose_close"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 1
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": ">",
+                  "value": 7.0
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 26.0
+                }
+              ]
+            },
+            "event": "cw:p1_choose_ranged"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 2
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:ult_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 18.0
+                }
+              ]
+            },
+            "event": "cw:start_p2_bodypress"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 2
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:ult_ready",
+                  "value": false
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 6.5
+                }
+              ]
+            },
+            "event": "cw:p2_choose_close"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 2
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "bool_property",
+                      "domain": "cw:ult_ready",
+                      "value": false
+                    },
+                    {
+                      "test": "target_distance",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 18.0
+                    }
+                  ]
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": ">",
+                  "value": 6.5
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 26.0
+                }
+              ]
+            },
+            "event": "cw:p2_choose_ranged"
+          }
+        ]
+      },
+      "minecraft:is_hidden_when_invisible": {},
+      "minecraft:nameable": {},
+      "minecraft:persistent": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 220 : 0"
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/entity/events/winter/zodiac_sheep.json"
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": [
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "winter"
+                }
+              ]
+            },
+            "max_dist": 64
+          }
+        ]
+      },
+      "minecraft:behavior.nearest_attackable_target": {
+        "priority": 2,
+        "must_see": false,
+        "within_radius": 36,
+        "reselect_targets": true,
+        "entity_types": [
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "winter"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "inanimate"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "player"
+                }
+              ]
+            },
+            "max_dist": 34
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "irongolem"
+            },
+            "max_dist": 32
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "snowgolem"
+            },
+            "max_dist": 32
+          }
+        ]
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "remove": {
+          "component_groups": [
+            "cw:p2_stats",
+            "cw:p2_transforming",
+            "cw:p2_normal",
+            "cw:p2_skill_cooldown",
+            "cw:p2_rush_windup",
+            "cw:p2_rush_combo",
+            "cw:p2_rock_windup",
+            "cw:p2_rock_throw",
+            "cw:p2_lariat_windup",
+            "cw:p2_lariat_charge",
+            "cw:p2_bodypress_windup",
+            "cw:p2_bodypress_slam",
+            "cw:p1_skill_cooldown",
+            "cw:p1_casting_homing",
+            "cw:p1_casting_blink",
+            "cw:p1_casting_meteor"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p1_stats",
+            "cw:p1_normal"
+          ]
+        },
+        "set_property": {
+          "cw:initialized": true,
+          "cw:phase": 1,
+          "cw:skill_ready": true,
+          "cw:ult_ready": true,
+          "cw:action_state": 0
+        }
+      },
+      "cw:on_skill_ready": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_skill_cooldown",
+            "cw:p2_skill_cooldown"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": true
+        }
+      },
+      "cw:p1_choose_close": {
+        "randomize": [
+          {
+            "weight": 45,
+            "trigger": "cw:start_p1_blink"
+          },
+          {
+            "weight": 30,
+            "trigger": "cw:start_p1_homing"
+          },
+          {
+            "weight": 25,
+            "trigger": "cw:start_p1_meteor"
+          }
+        ]
+      },
+      "cw:p1_choose_ranged": {
+        "randomize": [
+          {
+            "weight": 45,
+            "trigger": "cw:start_p1_homing"
+          },
+          {
+            "weight": 35,
+            "trigger": "cw:start_p1_meteor"
+          },
+          {
+            "weight": 20,
+            "trigger": "cw:start_p1_blink"
+          }
+        ]
+      },
+      "cw:start_p1_homing": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_normal",
+            "cw:p1_skill_cooldown",
+            "cw:p1_casting_blink",
+            "cw:p1_casting_meteor"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p1_casting_homing"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 1
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.sheep.say @a[r=28] ~ ~ ~ 1.2 1.35",
+            "playsound block.amethyst_block.chime @a[r=28] ~ ~ ~ 2.0 1.2",
+            "particle minecraft:end_rod ~ ~1.3 ~"
+          ]
+        }
+      },
+      "cw:start_p1_blink": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_normal",
+            "cw:p1_skill_cooldown",
+            "cw:p1_casting_homing",
+            "cw:p1_casting_meteor"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p1_casting_blink"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 2
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.sheep.say @a[r=28] ~ ~ ~ 1.2 1.5",
+            "playsound mob.shulker.teleport @a[r=28] ~ ~ ~ 1.1 1.3"
+          ]
+        }
+      },
+      "cw:start_p1_meteor": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_normal",
+            "cw:p1_skill_cooldown",
+            "cw:p1_casting_homing",
+            "cw:p1_casting_blink"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p1_casting_meteor"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 3
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.sheep.say @a[r=28] ~ ~ ~ 1.4 0.85",
+            "playsound mob.evocation_illager.prepare_attack @a[r=28] ~ ~ ~ 1.3 1.25",
+            "particle minecraft:witch_spell_emitter ~ ~1.1 ~"
+          ]
+        }
+      },
+      "cw:finish_p1_skill": {
+        "filters": {
+          "test": "int_property",
+          "domain": "cw:phase",
+          "operator": "==",
+          "value": 1
+        },
+        "remove": {
+          "component_groups": [
+            "cw:p1_casting_homing",
+            "cw:p1_casting_blink",
+            "cw:p1_casting_meteor"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p1_normal",
+            "cw:p1_skill_cooldown"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 0,
+          "cw:skill_ready": false
+        }
+      },
+      "cw:start_p2_transform": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_stats",
+            "cw:p1_normal",
+            "cw:p1_skill_cooldown",
+            "cw:p1_casting_homing",
+            "cw:p1_casting_blink",
+            "cw:p1_casting_meteor",
+            "cw:p2_normal",
+            "cw:p2_skill_cooldown",
+            "cw:p2_rush_windup",
+            "cw:p2_rush_combo",
+            "cw:p2_rock_windup",
+            "cw:p2_rock_throw",
+            "cw:p2_lariat_windup",
+            "cw:p2_lariat_charge",
+            "cw:p2_bodypress_windup",
+            "cw:p2_bodypress_slam"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_stats",
+            "cw:p2_transforming"
+          ]
+        },
+        "set_property": {
+          "cw:initialized": true,
+          "cw:phase": 2,
+          "cw:skill_ready": false,
+          "cw:ult_ready": true,
+          "cw:action_state": 4
+        },
+        "queue_command": {
+          "command": [
+            "playsound random.totem @a[r=40] ~ ~ ~ 1.1 0.75",
+            "playsound ambient.weather.thunder @a[r=40] ~ ~ ~ 1.2 0.85",
+            "playsound mob.warden.roar @a[r=40] ~ ~ ~ 1.5 0.75",
+            "playsound mob.sheep.say @a[r=40] ~ ~ ~ 1.5 0.5",
+            "particle minecraft:totem_particle ~ ~1.5 ~",
+            "particle minecraft:knockback_roar_particle ~ ~1.2 ~",
+            "particle minecraft:sonic_explosion ~ ~2.0 ~",
+            "camerashake add @a[r=24] 0.45 1.6 rotational"
+          ]
+        }
+      },
+      "cw:finish_p2_transform": {
+        "remove": {
+          "component_groups": [
+            "cw:p2_transforming"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_normal"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 0,
+          "cw:skill_ready": true,
+          "cw:ult_ready": true
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.ravager.roar @a[r=36] ~ ~ ~ 1.5 0.7",
+            "particle minecraft:large_explosion ~ ~1.0 ~",
+            "camerashake add @a[r=20] 0.4 0.4 positional"
+          ]
+        }
+      },
+      "cw:p2_choose_close": {
+        "randomize": [
+          {
+            "weight": 55,
+            "trigger": "cw:start_p2_rush"
+          },
+          {
+            "weight": 45,
+            "trigger": "cw:start_p2_lariat"
+          }
+        ]
+      },
+      "cw:p2_choose_ranged": {
+        "randomize": [
+          {
+            "weight": 55,
+            "trigger": "cw:start_p2_rock"
+          },
+          {
+            "weight": 45,
+            "trigger": "cw:start_p2_lariat"
+          }
+        ]
+      },
+      "cw:start_p2_rush": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_stats",
+            "cw:p1_normal",
+            "cw:p2_normal",
+            "cw:p2_skill_cooldown",
+            "cw:p2_rock_windup",
+            "cw:p2_rock_throw",
+            "cw:p2_lariat_windup",
+            "cw:p2_lariat_charge",
+            "cw:p2_bodypress_windup",
+            "cw:p2_bodypress_slam"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_stats",
+            "cw:p2_rush_windup"
+          ]
+        },
+        "set_property": {
+          "cw:phase": 2,
+          "cw:skill_ready": false,
+          "cw:action_state": 5
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.ravager.ambient @a[r=28] ~ ~ ~ 1.4 0.65",
+            "playsound mob.sheep.say @a[r=28] ~ ~ ~ 1.4 0.55",
+            "particle minecraft:villager_angry ~ ~3.2 ~"
+          ]
+        }
+      },
+      "cw:p2_do_rush_combo": {
+        "remove": {
+          "component_groups": [
+            "cw:p2_rush_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_rush_combo"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 6
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.ravager.roar @a[r=28] ~ ~ ~ 1.2 1.1"
+          ]
+        }
+      },
+      "cw:start_p2_rock": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_stats",
+            "cw:p1_normal",
+            "cw:p2_normal",
+            "cw:p2_skill_cooldown",
+            "cw:p2_rush_windup",
+            "cw:p2_rush_combo",
+            "cw:p2_lariat_windup",
+            "cw:p2_lariat_charge",
+            "cw:p2_bodypress_windup",
+            "cw:p2_bodypress_slam"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_stats",
+            "cw:p2_rock_windup"
+          ]
+        },
+        "set_property": {
+          "cw:phase": 2,
+          "cw:skill_ready": false,
+          "cw:action_state": 7
+        },
+        "queue_command": {
+          "command": [
+            "playsound dig.stone @a[r=32] ~ ~ ~ 1.5 0.6",
+            "playsound mob.irongolem.damage @a[r=32] ~ ~ ~ 1.3 0.65",
+            "particle minecraft:large_explosion ~ ~0.4 ~",
+            "camerashake add @a[r=14] 0.25 0.3 positional"
+          ]
+        }
+      },
+      "cw:p2_do_rock_throw": {
+        "remove": {
+          "component_groups": [
+            "cw:p2_rock_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_rock_throw"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 8
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.irongolem.throw @a[r=32] ~ ~ ~ 1.5 0.65",
+            "playsound mob.warden.sonic_boom @a[r=32] ~ ~ ~ 0.7 1.4"
+          ]
+        }
+      },
+      "cw:start_p2_lariat": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_stats",
+            "cw:p1_normal",
+            "cw:p2_normal",
+            "cw:p2_skill_cooldown",
+            "cw:p2_rush_windup",
+            "cw:p2_rush_combo",
+            "cw:p2_rock_windup",
+            "cw:p2_rock_throw",
+            "cw:p2_bodypress_windup",
+            "cw:p2_bodypress_slam"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_stats",
+            "cw:p2_lariat_windup"
+          ]
+        },
+        "set_property": {
+          "cw:phase": 2,
+          "cw:skill_ready": false,
+          "cw:action_state": 9
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.ravager.step @a[r=28] ~ ~ ~ 1.5 0.6",
+            "playsound mob.sheep.say @a[r=28] ~ ~ ~ 1.4 0.5",
+            "particle minecraft:villager_angry ~ ~3.2 ~"
+          ]
+        }
+      },
+      "cw:p2_do_lariat_charge": {
+        "remove": {
+          "component_groups": [
+            "cw:p2_lariat_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_lariat_charge"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 10
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.ravager.roar @a[r=32] ~ ~ ~ 1.4 0.85",
+            "particle minecraft:knockback_roar_particle ~ ~1.6 ~"
+          ]
+        }
+      },
+      "cw:start_p2_bodypress": {
+        "remove": {
+          "component_groups": [
+            "cw:p1_stats",
+            "cw:p1_normal",
+            "cw:p2_normal",
+            "cw:p2_skill_cooldown",
+            "cw:p2_rush_windup",
+            "cw:p2_rush_combo",
+            "cw:p2_rock_windup",
+            "cw:p2_rock_throw",
+            "cw:p2_lariat_windup",
+            "cw:p2_lariat_charge"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_stats",
+            "cw:p2_bodypress_windup"
+          ]
+        },
+        "set_property": {
+          "cw:phase": 2,
+          "cw:skill_ready": false,
+          "cw:ult_ready": false,
+          "cw:action_state": 11
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.warden.roar @a[r=36] ~ ~ ~ 1.4 0.85",
+            "playsound mob.sheep.say @a[r=36] ~ ~ ~ 1.5 0.45",
+            "particle minecraft:knockback_roar_particle ~ ~1.0 ~",
+            "camerashake add @a[r=20] 0.3 0.6 rotational"
+          ]
+        }
+      },
+      "cw:p2_do_bodypress_slam": {
+        "remove": {
+          "component_groups": [
+            "cw:p2_bodypress_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_bodypress_slam"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 12
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.enderdragon.flap @a[r=36] ~ ~ ~ 1.5 0.65"
+          ]
+        }
+      },
+      "cw:finish_p2_skill": {
+        "remove": {
+          "component_groups": [
+            "cw:p2_rush_windup",
+            "cw:p2_rush_combo",
+            "cw:p2_rock_windup",
+            "cw:p2_rock_throw",
+            "cw:p2_lariat_windup",
+            "cw:p2_lariat_charge",
+            "cw:p2_bodypress_windup",
+            "cw:p2_bodypress_slam"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:p2_normal",
+            "cw:p2_skill_cooldown"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 0,
+          "cw:skill_ready": false
+        }
+      }
+    }
+  }
+}
+
