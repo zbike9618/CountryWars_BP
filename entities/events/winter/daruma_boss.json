@@ -32,7 +32,7 @@
           "type": "int",
           "range": [
             0,
-            16
+            25
           ],
           "default": 0,
           "client_sync": true
@@ -49,11 +49,11 @@
         },
         "minecraft:behavior.look_at_target": {
           "priority": 4,
-          "look_distance": 48.0
+          "look_distance": 56.0
         },
         "minecraft:behavior.look_at_player": {
           "priority": 8,
-          "look_distance": 24,
+          "look_distance": 32,
           "probability": 0.9
         }
       },
@@ -66,11 +66,11 @@
         },
         "minecraft:behavior.look_at_target": {
           "priority": 4,
-          "look_distance": 48.0
+          "look_distance": 56.0
         },
         "minecraft:behavior.look_at_player": {
           "priority": 8,
-          "look_distance": 28,
+          "look_distance": 36,
           "probability": 0.95
         }
       },
@@ -103,7 +103,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.75,
+          "time": 0.90,
           "time_down_event": {
             "event": "cw:do_bamboo_slam",
             "target": "self"
@@ -135,7 +135,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.85,
+          "time": 1.00,
           "time_down_event": {
             "event": "cw:do_quake_slam",
             "target": "self"
@@ -167,7 +167,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.70,
+          "time": 0.85,
           "time_down_event": {
             "event": "cw:do_spin_barrage",
             "target": "self"
@@ -199,7 +199,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.75,
+          "time": 0.90,
           "time_down_event": {
             "event": "cw:do_fissure_slam",
             "target": "self"
@@ -231,7 +231,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.75,
+          "time": 0.85,
           "time_down_event": {
             "event": "cw:do_meteor_chant",
             "target": "self"
@@ -263,7 +263,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.35,
+          "time": 1.40,
           "time_down_event": {
             "event": "cw:do_ult_cataclysm",
             "target": "self"
@@ -285,6 +285,166 @@
             "target": "self"
           }
         }
+      },
+      "cw:fan_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.15,
+          "time_down_event": {
+            "event": "cw:do_fan_blast",
+            "target": "self"
+          }
+        }
+      },
+      "cw:fan_blast": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.25,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:donut_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.05,
+          "time_down_event": {
+            "event": "cw:do_donut_blast",
+            "target": "self"
+          }
+        }
+      },
+      "cw:donut_blast": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.55,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:laser_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.00,
+          "time_down_event": {
+            "event": "cw:do_laser_sweep",
+            "target": "self"
+          }
+        }
+      },
+      "cw:laser_sweep": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 2.40,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:boulder_windup": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.85,
+          "time_down_event": {
+            "event": "cw:do_boulder_lob",
+            "target": "self"
+          }
+        }
+      },
+      "cw:boulder_lob": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.25,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:barrier_ritual": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 20.0,
+          "time_down_event": {
+            "event": "cw:barrier_timeout",
+            "target": "self"
+          }
+        }
+      },
+      "cw:stagger_down": {
+        "minecraft:movement": {
+          "value": 0.0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1.0
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 6.50,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
       }
     },
     "components": {
@@ -300,19 +460,19 @@
       },
       "minecraft:boss": {
         "name": "entity.cw:daruma_boss.name",
-        "hud_range": 72,
+        "hud_range": 84,
         "should_darken_sky": true
       },
       "minecraft:collision_box": {
-        "width": 2.6,
-        "height": 3.4
+        "width": 2.8,
+        "height": 3.3
       },
       "minecraft:scale": {
-        "value": 1.65
+        "value": 2.75
       },
       "minecraft:health": {
-        "max": 2200,
-        "value": 2200
+        "max": 3000,
+        "value": 3000
       },
       "minecraft:knockback_resistance": {
         "value": 1.0
@@ -332,7 +492,7 @@
         "total_supply": 15
       },
       "minecraft:follow_range": {
-        "value": 72
+        "value": 80
       },
       "minecraft:fire_immune": {},
       "minecraft:damage_sensor": {
@@ -372,7 +532,7 @@
                   "test": "actor_health",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 1100
+                  "value": 1500
                 }
               ]
             },
@@ -412,7 +572,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 38.0
+                  "value": 42.0
                 }
               ]
             },
@@ -449,7 +609,7 @@
                       "test": "actor_health",
                       "subject": "self",
                       "operator": ">",
-                      "value": 1100
+                      "value": 1500
                     }
                   ]
                 },
@@ -472,7 +632,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 12.0
+                  "value": 16.0
                 }
               ]
             },
@@ -509,7 +669,7 @@
                       "test": "actor_health",
                       "subject": "self",
                       "operator": ">",
-                      "value": 1100
+                      "value": 1500
                     }
                   ]
                 },
@@ -530,7 +690,7 @@
                       "test": "target_distance",
                       "subject": "self",
                       "operator": ">",
-                      "value": 38.0
+                      "value": 42.0
                     }
                   ]
                 },
@@ -538,13 +698,13 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": ">",
-                  "value": 12.0
+                  "value": 16.0
                 },
                 {
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 42.0
+                  "value": 48.0
                 }
               ]
             },
@@ -557,7 +717,7 @@
       "minecraft:persistent": {},
       "minecraft:conditional_bandwidth_optimization": {},
       "minecraft:experience_reward": {
-        "on_death": "query.last_hit_by_player ? 500 : 0"
+        "on_death": "query.last_hit_by_player ? 800 : 0"
       },
       "minecraft:loot": {
         "table": "loot_tables/entity/events/winter/daruma_boss.json"
@@ -573,17 +733,23 @@
                   "subject": "other",
                   "operator": "!=",
                   "value": "daruma_boss"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "daruma_core"
                 }
               ]
             },
-            "max_dist": 72
+            "max_dist": 80
           }
         ]
       },
       "minecraft:behavior.nearest_attackable_target": {
         "priority": 2,
         "must_see": false,
-        "within_radius": 48,
+        "within_radius": 54,
         "reselect_targets": true,
         "entity_types": [
           {
@@ -609,7 +775,7 @@
                 }
               ]
             },
-            "max_dist": 48
+            "max_dist": 54
           },
           {
             "filters": {
@@ -619,6 +785,12 @@
                   "subject": "other",
                   "operator": "!=",
                   "value": "daruma_boss"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "daruma_core"
                 },
                 {
                   "test": "is_family",
@@ -634,7 +806,7 @@
                 }
               ]
             },
-            "max_dist": 44
+            "max_dist": 50
           },
           {
             "filters": {
@@ -643,7 +815,7 @@
               "operator": "==",
               "value": "irongolem"
             },
-            "max_dist": 42
+            "max_dist": 48
           },
           {
             "filters": {
@@ -652,7 +824,7 @@
               "operator": "==",
               "value": "snowgolem"
             },
-            "max_dist": 42
+            "max_dist": 48
           }
         ]
       }
@@ -675,7 +847,17 @@
             "cw:meteor_windup",
             "cw:meteor_chant",
             "cw:ult_windup",
-            "cw:ult_cataclysm"
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
           ]
         },
         "add": {
@@ -722,30 +904,42 @@
         },
         "queue_command": {
           "command": [
-            "playsound block.end_portal.spawn @a[r=48] ~ ~ ~ 0.85 0.75",
-            "playsound mob.warden.roar @a[r=48] ~ ~ ~ 1.5 0.65",
-            "particle minecraft:huge_explosion_emitter ~ ~2.0 ~",
-            "particle minecraft:knockback_roar_particle ~ ~1.5 ~",
-            "camerashake add @a[r=32] 0.55 1.2 rotational"
+            "playsound block.end_portal.spawn @a[r=56] ~ ~ ~ 0.9 0.75",
+            "playsound mob.warden.roar @a[r=56] ~ ~ ~ 1.6 0.6",
+            "particle minecraft:huge_explosion_emitter ~ ~3.5 ~",
+            "particle minecraft:knockback_roar_particle ~ ~2.0 ~",
+            "camerashake add @a[r=40] 0.55 1.2 rotational"
           ]
         }
       },
       "cw:choose_close": {
         "randomize": [
           {
-            "weight": 30,
+            "weight": 16,
             "trigger": "cw:start_bamboo"
           },
           {
-            "weight": 28,
+            "weight": 15,
             "trigger": "cw:start_quake"
           },
           {
-            "weight": 22,
+            "weight": 16,
+            "trigger": "cw:start_donut"
+          },
+          {
+            "weight": 15,
+            "trigger": "cw:start_fan"
+          },
+          {
+            "weight": 14,
+            "trigger": "cw:start_laser"
+          },
+          {
+            "weight": 12,
             "trigger": "cw:start_fissure"
           },
           {
-            "weight": 20,
+            "weight": 12,
             "trigger": "cw:start_spin"
           }
         ]
@@ -753,19 +947,31 @@
       "cw:choose_ranged": {
         "randomize": [
           {
-            "weight": 30,
+            "weight": 16,
             "trigger": "cw:start_bamboo"
           },
           {
-            "weight": 25,
+            "weight": 15,
+            "trigger": "cw:start_boulder"
+          },
+          {
+            "weight": 15,
             "trigger": "cw:start_meteor"
           },
           {
-            "weight": 23,
-            "trigger": "cw:start_fissure"
+            "weight": 14,
+            "trigger": "cw:start_fan"
           },
           {
-            "weight": 22,
+            "weight": 14,
+            "trigger": "cw:start_donut"
+          },
+          {
+            "weight": 13,
+            "trigger": "cw:start_laser"
+          },
+          {
+            "weight": 13,
             "trigger": "cw:start_spin"
           }
         ]
@@ -787,7 +993,17 @@
             "cw:meteor_windup",
             "cw:meteor_chant",
             "cw:ult_windup",
-            "cw:ult_cataclysm"
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
           ]
         },
         "add": {
@@ -801,8 +1017,8 @@
         },
         "queue_command": {
           "command": [
-            "playsound block.bell.hit @a[r=44] ~ ~ ~ 2.0 0.65",
-            "playsound note.bd @a[r=44] ~ ~ ~ 2.0 0.6"
+            "playsound block.bell.hit @a[r=52] ~ ~ ~ 2.0 0.65",
+            "playsound note.bd @a[r=52] ~ ~ ~ 2.0 0.6"
           ]
         }
       },
@@ -838,7 +1054,17 @@
             "cw:meteor_windup",
             "cw:meteor_chant",
             "cw:ult_windup",
-            "cw:ult_cataclysm"
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
           ]
         },
         "add": {
@@ -852,8 +1078,8 @@
         },
         "queue_command": {
           "command": [
-            "playsound mob.warden.angry @a[r=44] ~ ~ ~ 1.5 0.65",
-            "playsound note.bd @a[r=44] ~ ~ ~ 2.0 0.5"
+            "playsound mob.warden.angry @a[r=52] ~ ~ ~ 1.5 0.65",
+            "playsound note.bd @a[r=52] ~ ~ ~ 2.0 0.5"
           ]
         }
       },
@@ -889,7 +1115,17 @@
             "cw:meteor_windup",
             "cw:meteor_chant",
             "cw:ult_windup",
-            "cw:ult_cataclysm"
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
           ]
         },
         "add": {
@@ -903,8 +1139,7 @@
         },
         "queue_command": {
           "command": [
-            "playsound block.bell.hit @a[r=44] ~ ~ ~ 2.0 0.9",
-            "particle minecraft:flame_particle ~ ~2.2 ~"
+            "playsound block.bell.hit @a[r=52] ~ ~ ~ 2.0 0.9"
           ]
         }
       },
@@ -940,7 +1175,17 @@
             "cw:meteor_windup",
             "cw:meteor_chant",
             "cw:ult_windup",
-            "cw:ult_cataclysm"
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
           ]
         },
         "add": {
@@ -954,8 +1199,7 @@
         },
         "queue_command": {
           "command": [
-            "playsound mob.ravager.roar @a[r=44] ~ ~ ~ 1.6 0.6",
-            "particle minecraft:flame_particle ~ ~3.2 ~"
+            "playsound mob.ravager.roar @a[r=52] ~ ~ ~ 1.6 0.6"
           ]
         }
       },
@@ -991,7 +1235,17 @@
             "cw:fissure_slam",
             "cw:meteor_chant",
             "cw:ult_windup",
-            "cw:ult_cataclysm"
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
           ]
         },
         "add": {
@@ -1005,8 +1259,8 @@
         },
         "queue_command": {
           "command": [
-            "playsound ambient.weather.thunder @a[r=48] ~ ~ ~ 1.2 0.75",
-            "playsound block.bell.hit @a[r=44] ~ ~ ~ 2.0 0.55"
+            "playsound ambient.weather.thunder @a[r=56] ~ ~ ~ 1.2 0.75",
+            "playsound block.bell.hit @a[r=52] ~ ~ ~ 2.0 0.55"
           ]
         }
       },
@@ -1042,7 +1296,17 @@
             "cw:fissure_slam",
             "cw:meteor_windup",
             "cw:meteor_chant",
-            "cw:ult_cataclysm"
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
           ]
         },
         "add": {
@@ -1058,10 +1322,9 @@
         },
         "queue_command": {
           "command": [
-            "playsound mob.warden.roar @a[r=52] ~ ~ ~ 1.8 0.55",
-            "playsound block.bell.hit @a[r=52] ~ ~ ~ 2.0 0.5",
-            "particle minecraft:knockback_roar_particle ~ ~1.5 ~",
-            "camerashake add @a[r=36] 0.45 1.1 rotational"
+            "playsound mob.warden.roar @a[r=56] ~ ~ ~ 1.8 0.55",
+            "playsound block.bell.hit @a[r=56] ~ ~ ~ 2.0 0.5",
+            "camerashake add @a[r=40] 0.45 1.1 rotational"
           ]
         }
       },
@@ -1080,6 +1343,395 @@
           "cw:action_state": 12
         }
       },
+      "cw:start_fan": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:bamboo_windup",
+            "cw:bamboo_slam",
+            "cw:quake_windup",
+            "cw:quake_slam",
+            "cw:spin_windup",
+            "cw:spin_barrage",
+            "cw:fissure_windup",
+            "cw:fissure_slam",
+            "cw:meteor_windup",
+            "cw:meteor_chant",
+            "cw:ult_windup",
+            "cw:ult_cataclysm",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:fan_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 13
+        },
+        "queue_command": {
+          "command": [
+            "playsound block.bell.hit @a[r=52] ~ ~ ~ 2.0 0.8",
+            "playsound note.pling @a[r=52] ~ ~ ~ 1.8 1.2"
+          ]
+        }
+      },
+      "cw:do_fan_blast": {
+        "remove": {
+          "component_groups": [
+            "cw:fan_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:fan_blast"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 14
+        }
+      },
+      "cw:start_donut": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:bamboo_windup",
+            "cw:bamboo_slam",
+            "cw:quake_windup",
+            "cw:quake_slam",
+            "cw:spin_windup",
+            "cw:spin_barrage",
+            "cw:fissure_windup",
+            "cw:fissure_slam",
+            "cw:meteor_windup",
+            "cw:meteor_chant",
+            "cw:ult_windup",
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:donut_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 15
+        },
+        "queue_command": {
+          "command": [
+            "playsound block.bell.hit @a[r=52] ~ ~ ~ 2.0 1.1",
+            "playsound note.bd @a[r=52] ~ ~ ~ 2.0 0.7"
+          ]
+        }
+      },
+      "cw:do_donut_blast": {
+        "remove": {
+          "component_groups": [
+            "cw:donut_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:donut_blast"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 16
+        }
+      },
+      "cw:start_laser": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:bamboo_windup",
+            "cw:bamboo_slam",
+            "cw:quake_windup",
+            "cw:quake_slam",
+            "cw:spin_windup",
+            "cw:spin_barrage",
+            "cw:fissure_windup",
+            "cw:fissure_slam",
+            "cw:meteor_windup",
+            "cw:meteor_chant",
+            "cw:ult_windup",
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:laser_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 17
+        },
+        "queue_command": {
+          "command": [
+            "playsound block.beacon.activate @a[r=52] ~ ~ ~ 2.0 0.85",
+            "playsound mob.blaze.breathe @a[r=52] ~ ~ ~ 1.8 0.65"
+          ]
+        }
+      },
+      "cw:do_laser_sweep": {
+        "remove": {
+          "component_groups": [
+            "cw:laser_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:laser_sweep"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 18
+        }
+      },
+      "cw:start_boulder": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:bamboo_windup",
+            "cw:bamboo_slam",
+            "cw:quake_windup",
+            "cw:quake_slam",
+            "cw:spin_windup",
+            "cw:spin_barrage",
+            "cw:fissure_windup",
+            "cw:fissure_slam",
+            "cw:meteor_windup",
+            "cw:meteor_chant",
+            "cw:ult_windup",
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_lob",
+            "cw:barrier_ritual",
+            "cw:stagger_down"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:boulder_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 19
+        },
+        "queue_command": {
+          "command": [
+            "playsound dig.stone @a[r=52] ~ ~ ~ 2.0 0.55"
+          ]
+        }
+      },
+      "cw:do_boulder_lob": {
+        "remove": {
+          "component_groups": [
+            "cw:boulder_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:boulder_lob"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 20
+        }
+      },
+      "cw:start_barrier_ritual": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:bamboo_windup",
+            "cw:bamboo_slam",
+            "cw:quake_windup",
+            "cw:quake_slam",
+            "cw:spin_windup",
+            "cw:spin_barrage",
+            "cw:fissure_windup",
+            "cw:fissure_slam",
+            "cw:meteor_windup",
+            "cw:meteor_chant",
+            "cw:ult_windup",
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:stagger_down"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:barrier_ritual"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 21
+        },
+        "queue_command": {
+          "command": [
+            "effect @s resistance 20 3 true",
+            "playsound block.beacon.activate @a[r=60] ~ ~ ~ 2.0 0.7",
+            "playsound block.bell.hit @a[r=60] ~ ~ ~ 2.0 0.55"
+          ]
+        }
+      },
+      "cw:barrier_timeout": {
+        "sequence": [
+          {
+            "remove": {
+              "component_groups": [
+                "cw:barrier_ritual"
+              ]
+            },
+            "set_property": {
+              "cw:action_state": 0,
+              "cw:skill_ready": false
+            },
+            "queue_command": {
+              "command": [
+                "effect @s resistance 0 0 true"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 1
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_normal",
+                "cw:skill_cooldown"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 2
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_phase2_normal",
+                "cw:skill_cooldown_p2"
+              ]
+            }
+          }
+        ]
+      },
+      "cw:trigger_stagger_break": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:bamboo_windup",
+            "cw:bamboo_slam",
+            "cw:quake_windup",
+            "cw:quake_slam",
+            "cw:spin_windup",
+            "cw:spin_barrage",
+            "cw:fissure_windup",
+            "cw:fissure_slam",
+            "cw:meteor_windup",
+            "cw:meteor_chant",
+            "cw:ult_windup",
+            "cw:ult_cataclysm",
+            "cw:fan_windup",
+            "cw:fan_blast",
+            "cw:donut_windup",
+            "cw:donut_blast",
+            "cw:laser_windup",
+            "cw:laser_sweep",
+            "cw:boulder_windup",
+            "cw:boulder_lob",
+            "cw:barrier_ritual"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:stagger_down"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 22
+        },
+        "queue_command": {
+          "command": [
+            "effect @s resistance 0 0 true",
+            "playsound random.totem @a[r=60] ~ ~ ~ 1.4 0.85",
+            "playsound random.glass @a[r=60] ~ ~ ~ 2.0 0.65",
+            "playsound mob.irongolem.death @a[r=60] ~ ~ ~ 1.6 0.6",
+            "particle minecraft:totem_particle ~ ~4.5 ~",
+            "particle minecraft:huge_explosion_emitter ~ ~2.5 ~",
+            "camerashake add @a[r=44] 0.65 0.9 rotational"
+          ]
+        }
+      },
       "cw:finish_skill": {
         "sequence": [
           {
@@ -1096,7 +1748,17 @@
                 "cw:meteor_windup",
                 "cw:meteor_chant",
                 "cw:ult_windup",
-                "cw:ult_cataclysm"
+                "cw:ult_cataclysm",
+                "cw:fan_windup",
+                "cw:fan_blast",
+                "cw:donut_windup",
+                "cw:donut_blast",
+                "cw:laser_windup",
+                "cw:laser_sweep",
+                "cw:boulder_windup",
+                "cw:boulder_lob",
+                "cw:barrier_ritual",
+                "cw:stagger_down"
               ]
             },
             "set_property": {
