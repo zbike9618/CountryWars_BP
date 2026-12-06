@@ -835,6 +835,12 @@
                   "subject": "other",
                   "operator": "==",
                   "value": "cookie_man"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "daruma_boss"
                 }
               ]
             },

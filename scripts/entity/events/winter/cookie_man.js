@@ -150,6 +150,13 @@ function findBossTarget(boss) {
         });
         if (sheepRivals.length > 0) return sheepRivals[0];
 
+        const darumaRivals = dim.getEntities({
+            location: loc,
+            maxDistance: 40,
+            families: ["daruma_boss"]
+        });
+        if (darumaRivals.length > 0) return darumaRivals[0];
+
         const survivalPlayers = dim.getPlayers({
             location: loc,
             maxDistance: 28,

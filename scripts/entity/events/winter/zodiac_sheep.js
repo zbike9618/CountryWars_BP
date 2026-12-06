@@ -254,6 +254,13 @@ function findBossTarget(boss) {
         });
         if (cookieRivals.length > 0) return cookieRivals[0];
 
+        const darumaRivals = dim.getEntities({
+            location: loc,
+            maxDistance: 40,
+            families: ["daruma_boss"]
+        });
+        if (darumaRivals.length > 0) return darumaRivals[0];
+
         const survivalPlayers = dim.getPlayers({
             location: loc,
             maxDistance: 30,

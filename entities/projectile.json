@@ -11,7 +11,7 @@
           "type": "int",
           "range": [
             0,
-            10
+            11
           ],
           "default": 0,
           "client_sync": true
@@ -249,6 +249,24 @@
               ]
             },
             "event": "cw:tex_netherrack"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "bamboo"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 11
+                }
+              ]
+            },
+            "event": "cw:tex_bamboo"
           }
         ]
       }
@@ -307,6 +325,11 @@
       "cw:tex_netherrack": {
         "set_property": {
           "cw:tex_index": 10
+        }
+      },
+      "cw:tex_bamboo": {
+        "set_property": {
+          "cw:tex_index": 11
         }
       }
     }

@@ -16,7 +16,8 @@ export const projectileConfig = {
         cobblestone: 7,
         obsidian: 8,
         magma: 9,
-        netherrack: 10
+        netherrack: 10,
+        bamboo: 11
     },
 
     /**
