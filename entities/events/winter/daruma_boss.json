@@ -87,7 +87,7 @@
       "cw:skill_cooldown_p2": {
         "minecraft:timer": {
           "looping": false,
-          "time": 1.7,
+          "time": 1.05,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -183,7 +183,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.40,
+          "time": 1.55,
           "time_down_event": {
             "event": "cw:finish_skill",
             "target": "self"
@@ -407,7 +407,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.25,
+          "time": 1.40,
           "time_down_event": {
             "event": "cw:finish_skill",
             "target": "self"
@@ -915,23 +915,23 @@
       "cw:choose_close": {
         "randomize": [
           {
-            "weight": 16,
+            "weight": 26,
             "trigger": "cw:start_bamboo"
           },
           {
-            "weight": 15,
+            "weight": 14,
             "trigger": "cw:start_quake"
           },
           {
-            "weight": 16,
+            "weight": 14,
             "trigger": "cw:start_donut"
           },
           {
-            "weight": 15,
+            "weight": 13,
             "trigger": "cw:start_fan"
           },
           {
-            "weight": 14,
+            "weight": 13,
             "trigger": "cw:start_laser"
           },
           {
@@ -947,31 +947,31 @@
       "cw:choose_ranged": {
         "randomize": [
           {
-            "weight": 16,
+            "weight": 26,
             "trigger": "cw:start_bamboo"
           },
           {
-            "weight": 15,
+            "weight": 14,
             "trigger": "cw:start_boulder"
           },
           {
-            "weight": 15,
+            "weight": 14,
             "trigger": "cw:start_meteor"
           },
           {
-            "weight": 14,
+            "weight": 13,
             "trigger": "cw:start_fan"
           },
           {
-            "weight": 14,
+            "weight": 13,
             "trigger": "cw:start_donut"
           },
           {
-            "weight": 13,
+            "weight": 12,
             "trigger": "cw:start_laser"
           },
           {
-            "weight": 13,
+            "weight": 12,
             "trigger": "cw:start_spin"
           }
         ]

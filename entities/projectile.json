@@ -11,7 +11,7 @@
           "type": "int",
           "range": [
             0,
-            11
+            15
           ],
           "default": 0,
           "client_sync": true
@@ -267,6 +267,78 @@
               ]
             },
             "event": "cw:tex_bamboo"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "crimson_bamboo"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 12
+                }
+              ]
+            },
+            "event": "cw:tex_crimson_bamboo"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "daruma_fireball"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 13
+                }
+              ]
+            },
+            "event": "cw:tex_daruma_fireball"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "gold_shuriken"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 14
+                }
+              ]
+            },
+            "event": "cw:tex_gold_shuriken"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "magma_pillar"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 15
+                }
+              ]
+            },
+            "event": "cw:tex_magma_pillar"
           }
         ]
       }
@@ -330,6 +402,26 @@
       "cw:tex_bamboo": {
         "set_property": {
           "cw:tex_index": 11
+        }
+      },
+      "cw:tex_crimson_bamboo": {
+        "set_property": {
+          "cw:tex_index": 12
+        }
+      },
+      "cw:tex_daruma_fireball": {
+        "set_property": {
+          "cw:tex_index": 13
+        }
+      },
+      "cw:tex_gold_shuriken": {
+        "set_property": {
+          "cw:tex_index": 14
+        }
+      },
+      "cw:tex_magma_pillar": {
+        "set_property": {
+          "cw:tex_index": 15
         }
       }
     }

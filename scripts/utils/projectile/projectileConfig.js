@@ -17,7 +17,11 @@ export const projectileConfig = {
         obsidian: 8,
         magma: 9,
         netherrack: 10,
-        bamboo: 11
+        bamboo: 11,
+        crimson_bamboo: 12,
+        daruma_fireball: 13,
+        gold_shuriken: 14,
+        magma_pillar: 15
     },
 
     /**

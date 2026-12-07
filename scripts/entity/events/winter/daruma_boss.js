@@ -8,21 +8,22 @@ const DIMENSIONS = ["overworld", "nether", "the_end"];
 // --- 超巨大レイドボスだるま（UIメッセージ・床マーカーなし／本体の予備動作＆実体オブジェクトで回避する設計） ---
 const BOSS_BODY_OUTER_R = 4.6;
 const BAMBOO_DAMAGE_P1 = 42;
-const BAMBOO_DAMAGE_P2 = 48;
+const BAMBOO_DAMAGE_P2 = 50;
 const QUAKE_CORE_DAMAGE = 46;
-const QUAKE_RING_DAMAGE = 36;
-const BARRAGE_ORB_DAMAGE = 32;
-const FISSURE_LINE_DAMAGE = 40;
-const METEOR_BLAST_DAMAGE = 40;
-const FAN_SWEEP_DAMAGE = 46;
-const SWELL_BURST_DAMAGE = 46;
-const LASER_SWEEP_DAMAGE = 34;
-const BOULDER_BLAST_DAMAGE = 38;
-const BOULDER_SHARD_DAMAGE = 24;
-const ULT_CORE_DAMAGE = 54;
-const ULT_BAMBOO_DAMAGE = 48;
+const QUAKE_RING_DAMAGE = 38;
+const BARRAGE_ORB_DAMAGE = 34;
+const SHURIKEN_BLADE_DAMAGE = 36;
+const FISSURE_LINE_DAMAGE = 42;
+const METEOR_BLAST_DAMAGE = 42;
+const FAN_SWEEP_DAMAGE = 48;
+const SWELL_BURST_DAMAGE = 48;
+const LASER_SWEEP_DAMAGE = 36;
+const BOULDER_BLAST_DAMAGE = 40;
+const BOULDER_SHARD_DAMAGE = 28;
+const ULT_CORE_DAMAGE = 56;
+const ULT_BAMBOO_DAMAGE = 50;
 const RITUAL_FAIL_DAMAGE = 62;
-const ULT_COOLDOWN_TICKS = 480; // 24秒
+const ULT_COOLDOWN_TICKS = 340; // 後半は17秒ごとに超必殺が解禁
 
 const PASSABLE_KEYWORDS = [
     "snow_layer",
@@ -59,6 +60,7 @@ const darumaStates = new Map();
 
 /**
  * 地中から突き出す竹槍（まずは先端だけ少し顔を出してガタガタ揺れ、その後一気に突き上げる実体モーション）
+ * 前半は緑の竹槍（bamboo: 11）、後半は紅蓮竹槍（crimson_bamboo: 12）に変化！
  * @type {Array<{
  *   dimName: string,
  *   bossId: string,
@@ -67,6 +69,7 @@ const darumaStates = new Map();
  *   z: number,
  *   scale: number,
  *   damage: number,
+ *   isCrimson: boolean,
  *   peekTicks: number,
  *   thrustTick: number,
  *   holdTicks: number,
@@ -81,16 +84,17 @@ const activeBambooSpears = [];
 /** @type {Array<any>} 大ジャンプ着地後の地面隆起リング */
 const pendingQuakeRings = [];
 
-/** @type {Array<any>} 本体が正面へ叩きつけた方向に走る岩石地裂波 */
+/** @type {Array<any>} 本体が正面へ叩きつけた方向に走る岩石・溶岩柱地裂波 */
 const activeFissureLines = [];
 
 /** @type {Array<{ proj: import("@minecraft/server").Entity, vy: number, ticksLeft: number }>} */
 const activeDebrisChunks = [];
 
 /**
- * だるまの頭頂から打ち上げられて放物線を描いて落ちてくる実体隕石・大岩
+ * だるまの頭頂から打ち上げられて放物線を描いて落ちてくる実体隕石・大岩・鬼火だるま弾
  * @type {Array<{
  *   kind: "meteor" | "boulder",
+ *   isPhase2: boolean,
  *   dimName: string,
  *   bossId: string,
  *   startX: number,
@@ -325,7 +329,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
 });
 
 // ============================================================================
-// 弾幕・分裂石弾の着弾ハンドラ
+// 弾幕・黄金車輪刃・分裂石弾の着弾ハンドラ
 // ============================================================================
 
 function handleOrbHit(projectile, { hitEntity, block, source, location }, damage, setFire) {
@@ -347,7 +351,7 @@ function handleOrbHit(projectile, { hitEntity, block, source, location }, damage
 
     const hitKey = `${source?.id ?? "daruma"}_${hitEntity.id}`;
     if (globalTick < (projHitCd.get(hitKey) ?? 0)) return;
-    projHitCd.set(hitKey, globalTick + 6);
+    projHitCd.set(hitKey, globalTick + 5);
 
     try {
         const dmgOpts = source && source.isValid
@@ -358,7 +362,7 @@ function handleOrbHit(projectile, { hitEntity, block, source, location }, damage
 
         const rot = projectile?.getRotation?.() ?? { y: 0 };
         const dir = yawToDir(rot.y);
-        hitEntity.applyImpulse({ x: dir.x * 0.65, y: 0.32, z: dir.z * 0.65 });
+        hitEntity.applyImpulse({ x: dir.x * 0.65, y: 0.34, z: dir.z * 0.65 });
 
         if (dim) {
             dim.spawnParticle("minecraft:large_explosion", hitEntity.location);
@@ -371,15 +375,16 @@ projectileHit.subscribe("cw:daruma_barrage_orb", (proj, data) => {
     handleOrbHit(proj, data, BARRAGE_ORB_DAMAGE, true);
 });
 
+projectileHit.subscribe("cw:daruma_shuriken", (proj, data) => {
+    handleOrbHit(proj, data, SHURIKEN_BLADE_DAMAGE, false);
+});
+
 projectileHit.subscribe("cw:daruma_boulder_shard", (proj, data) => {
     handleOrbHit(proj, data, BOULDER_SHARD_DAMAGE, false);
 });
 
 // ============================================================================
-// レイドギミック：『四方結界核＋回転黒曜石シールド』（視覚だけで構造がわかる設計）
-// - 本体周囲を4枚の黒曜石シールドが回転し、4基の結界核から光の線が本体へ繋がる
-// - 4基すべて壊せばシールドが砕けて本体がバタッと横転（6.5秒間1.5倍ダメージ）
-// - 壊しきれなくても、残った結界核の『裏側（影）』に隠れるか36m外へ離れれば爆発を完全回避可能！
+// レイドギミック：『四方結界核＋回転黒曜石シールド』
 // ============================================================================
 
 function startBarrierRitual(boss, data) {
@@ -388,6 +393,7 @@ function startBarrierRitual(boss, data) {
 
     const dim = boss.dimension;
     const loc = boss.location;
+    const isPhase2 = (boss.getProperty("cw:phase") ?? 1) === 2;
 
     for (let i = 0; i < 4; i++) {
         const ang = (Math.PI / 2) * i;
@@ -401,15 +407,14 @@ function startBarrierRitual(boss, data) {
             data.coreIds.push(core.id);
         } catch { }
 
-        // だるま本体を守る視覚的な回転黒曜石シールド板を生成
         try {
             const sx = loc.x + Math.cos(ang) * 5.4;
             const sz = loc.z + Math.sin(ang) * 5.4;
             const shield = dim.spawnEntity("cw:projectile", { x: sx, y: loc.y + 4.2, z: sz });
             shield.addTag(`owner_${boss.id}`);
-            shield.addTag("obsidian");
-            shield.setProperty("cw:tex_index", 8);
-            shield.setProperty("cw:scale", 1.5);
+            shield.addTag(isPhase2 ? "magma_pillar" : "obsidian");
+            shield.setProperty("cw:tex_index", isPhase2 ? 15 : 8);
+            shield.setProperty("cw:scale", isPhase2 ? 1.35 : 1.5);
             data.shieldPropIds.push(shield.id);
         } catch { }
     }
@@ -430,7 +435,6 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
-    // 全結界核の破壊成功 → シールド粉砕＆6.5秒の大転倒ブレイクへ！
     if (aliveCores.length === 0) {
         cleanupEntityIds(data.coreIds);
         cleanupEntityIds(data.shieldPropIds);
@@ -440,7 +444,6 @@ function tickBarrierRitual(boss, data) {
         return;
     }
 
-    // 残っている結界核の数だけ本体周囲の黒曜石シールド板を回転表示（壊すごとに板が減って視覚的に進行がわかる！）
     while (data.shieldPropIds.length > aliveCores.length) {
         const remId = data.shieldPropIds.pop();
         try {
@@ -460,7 +463,7 @@ function tickBarrierRitual(boss, data) {
                 sh.teleport(
                     {
                         x: loc.x + Math.cos(orbitAng) * 5.4,
-                        y: loc.y + 4.2 + Math.sin(globalTick * 0.15 + i) * 0.5,
+                        y: loc.y + 4.0 + Math.sin(globalTick * 0.15 + i) * 0.5,
                         z: loc.z + Math.sin(orbitAng) * 5.4
                     },
                     { rotation: { x: 0, y: (orbitAng * 180) / Math.PI + 90 } }
@@ -469,7 +472,6 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
-    // 結界核の自転＆本体へのエネルギー供給ビーム
     for (const c of aliveCores) {
         try {
             c.setRotation({ x: 20, y: (globalTick * 8) % 360 });
@@ -487,7 +489,6 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
-    // 終盤（残り4秒）は本体から激しい炎の渦と警告鐘が加速し、大爆発が近いことを視覚・音で伝える
     if (data.stateTicks >= 320 && data.stateTicks % 8 === 0) {
         try {
             dim.spawnParticle("minecraft:lava_particle", { x: loc.x, y: loc.y + 6.5, z: loc.z });
@@ -495,7 +496,6 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
-    // 時間切れ大爆発（36m外へ離れるか、残っている結界核を盾にしてその裏に隠れれば完全回避可能！）
     if (data.stateTicks === 396 && aliveCores.length > 0) {
         const corePositions = aliveCores.map((c) => ({ x: c.location.x, z: c.location.z }));
         cleanupEntityIds(data.coreIds);
@@ -516,7 +516,6 @@ function tickBarrierRitual(boss, data) {
             const vDist = Math.hypot(vx, vz);
             if (vDist > 36.0) continue;
 
-            // 結界核の背後（影）に入って遮蔽物にしていれば爆風をやり過ごせる！
             let shieldedByPillar = false;
             for (const cp of corePositions) {
                 const cx = cp.x - loc.x;
@@ -545,11 +544,24 @@ function tickBarrierRitual(boss, data) {
 }
 
 // ============================================================================
-// 技1：竹林・地中竹槍串刺し
-// 床マーカーではなく『本物の竹槍の穂先が地面からニョキッと顔を出してガタガタ震える』予備動作！
+// 技1：竹林・地中竹槍串刺し（前半も後半も高頻度で使用！）
+// 前半：緑の竹槍（bamboo: 11）
+// 後半：紅蓮竹槍（crimson_bamboo: 12）に進化し、3連追尾竹＋4重リング＋黄金車輪刃の同時展開！
+// いずれも穂先が先に地面からニョキッと顔を出してガタガタ震えるため100%見て回避可能！
 // ============================================================================
 
-function queueBambooSpear(dimName, bossId, x, groundY, z, peekTicks, damage, scale = 1.35, sharedHitIds = null) {
+function queueBambooSpear(
+    dimName,
+    bossId,
+    x,
+    groundY,
+    z,
+    peekTicks,
+    damage,
+    scale = 1.35,
+    sharedHitIds = null,
+    isCrimson = false
+) {
     activeBambooSpears.push({
         dimName,
         bossId,
@@ -558,6 +570,7 @@ function queueBambooSpear(dimName, bossId, x, groundY, z, peekTicks, damage, sca
         z,
         scale,
         damage,
+        isCrimson,
         peekTicks,
         thrustTick: 0,
         holdTicks: 16,
@@ -576,47 +589,82 @@ function summonRaidBambooForest(boss, isPhase2) {
     const sharedHitIds = new Set();
 
     try {
-        dim.playSound("dig.grass", loc, { volume: 2.0, pitch: 0.65 });
-        dim.playSound("block.bamboo.place", loc, { volume: 2.0, pitch: 0.6 });
+        dim.playSound("dig.grass", loc, { volume: 2.0, pitch: isPhase2 ? 0.52 : 0.65 });
+        dim.playSound("block.bamboo.place", loc, { volume: 2.0, pitch: isPhase2 ? 0.5 : 0.6 });
     } catch { }
 
-    const targets = getAllRaidTargets(boss, 42);
+    const targets = getAllRaidTargets(boss, 44);
     for (const t of targets) {
         const tLoc = t.location;
-        queueBambooSpear(dimName, boss.id, tLoc.x, findGroundY(dim, tLoc.x, tLoc.y, tLoc.z), tLoc.z, 20, damage, 1.4, sharedHitIds);
+        queueBambooSpear(dimName, boss.id, tLoc.x, findGroundY(dim, tLoc.x, tLoc.y, tLoc.z), tLoc.z, 19, damage, 1.4, sharedHitIds, isPhase2);
 
         try {
             const v = t.getVelocity();
-            if (Math.hypot(v.x, v.z) > 0.08) {
-                const px = tLoc.x + v.x * 9;
-                const pz = tLoc.z + v.z * 9;
-                queueBambooSpear(dimName, boss.id, px, findGroundY(dim, px, tLoc.y, pz), pz, 22, damage, 1.35, sharedHitIds);
+            const spd = Math.hypot(v.x, v.z);
+            if (spd > 0.06) {
+                const nx = v.x / spd;
+                const nz = v.z / spd;
+                const px1 = tLoc.x + nx * 3.2;
+                const pz1 = tLoc.z + nz * 3.2;
+                queueBambooSpear(dimName, boss.id, px1, findGroundY(dim, px1, tLoc.y, pz1), pz1, 22, damage, 1.4, sharedHitIds, isPhase2);
+
+                if (isPhase2) {
+                    // 後半：移動先へさらに2本目・3本目の紅蓮竹槍が順番に顔を出す追撃ライン＋左右挟み撃ち！
+                    const px2 = tLoc.x + nx * 6.4;
+                    const pz2 = tLoc.z + nz * 6.4;
+                    queueBambooSpear(dimName, boss.id, px2, findGroundY(dim, px2, tLoc.y, pz2), pz2, 26, damage, 1.45, new Set(), true);
+
+                    for (const side of [-1, 1]) {
+                        const sx = tLoc.x - nz * side * 3.0;
+                        const sz = tLoc.z + nx * side * 3.0;
+                        queueBambooSpear(dimName, boss.id, sx, findGroundY(dim, sx, tLoc.y, sz), sz, 23, damage, 1.38, sharedHitIds, true);
+                    }
+                }
+            } else if (isPhase2) {
+                // 立ち止まっている相手には斜めX字の紅蓮竹槍を追加
+                for (const [ox, oz] of [[2.5, 2.5], [-2.5, 2.5], [2.5, -2.5], [-2.5, -2.5]]) {
+                    const sx = tLoc.x + ox;
+                    const sz = tLoc.z + oz;
+                    queueBambooSpear(dimName, boss.id, sx, findGroundY(dim, sx, tLoc.y, sz), sz, 23, damage, 1.4, sharedHitIds, true);
+                }
             }
         } catch { }
     }
 
     const baseAng = Math.random() * Math.PI * 2;
-    for (let i = 0; i < 10; i++) {
-        const ang = baseAng + (Math.PI * 2 * i) / 10;
-        const bx = loc.x + Math.cos(ang) * 9.5;
-        const bz = loc.z + Math.sin(ang) * 9.5;
-        queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, 18, damage, 1.35, sharedHitIds);
-    }
-
-    for (let i = 0; i < 14; i++) {
-        const ang = baseAng + 0.22 + (Math.PI * 2 * i) / 14;
-        const bx = loc.x + Math.cos(ang) * 16.5;
-        const bz = loc.z + Math.sin(ang) * 16.5;
-        queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, 24, damage, 1.4, sharedHitIds);
-    }
-
-    if (isPhase2) {
-        for (let i = 0; i < 16; i++) {
-            const ang = baseAng + (Math.PI * 2 * i) / 16;
-            const bx = loc.x + Math.cos(ang) * 24.0;
-            const bz = loc.z + Math.sin(ang) * 24.0;
-            queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, 30, damage, 1.45, sharedHitIds);
+    if (!isPhase2) {
+        // 前半：緑の竹槍2重リング
+        for (let i = 0; i < 10; i++) {
+            const ang = baseAng + (Math.PI * 2 * i) / 10;
+            const bx = loc.x + Math.cos(ang) * 9.5;
+            const bz = loc.z + Math.sin(ang) * 9.5;
+            queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, 18, damage, 1.35, sharedHitIds, false);
         }
+        for (let i = 0; i < 14; i++) {
+            const ang = baseAng + 0.22 + (Math.PI * 2 * i) / 14;
+            const bx = loc.x + Math.cos(ang) * 16.5;
+            const bz = loc.z + Math.sin(ang) * 16.5;
+            queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, 24, damage, 1.4, sharedHitIds, false);
+        }
+    } else {
+        // 後半：紅蓮竹槍4重時間差リング＋足元から8方向へ黄金大車輪刃を同時射出！
+        const p2Rings = [
+            { r: 8.5, cnt: 12, peek: 18 },
+            { r: 14.5, cnt: 16, peek: 23 },
+            { r: 21.0, cnt: 20, peek: 28 },
+            { r: 28.0, cnt: 24, peek: 33 }
+        ];
+        for (const ring of p2Rings) {
+            const ringShared = new Set();
+            for (let i = 0; i < ring.cnt; i++) {
+                const ang = baseAng + ring.r * 0.05 + (Math.PI * 2 * i) / ring.cnt;
+                const bx = loc.x + Math.cos(ang) * ring.r;
+                const bz = loc.z + Math.sin(ang) * ring.r;
+                queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, ring.peek, damage, 1.45, ringShared, true);
+            }
+        }
+
+        fireRadialShurikenRing(boss, (baseAng * 180) / Math.PI, 8, 1.0, 1.15);
     }
 }
 
@@ -634,7 +682,7 @@ function tickBambooSpears() {
             continue;
         }
 
-        // 予備動作：地面から竹槍の先端（約0.8m分）だけが実体として顔を出し、土煙を上げながら小刻みに震える！
+        // 予備動作：地面から竹槍の先端だけが顔を出し、小刻みにガタガタ振動！
         if (s.peekTicks > 0) {
             s.peekTicks--;
             const peekY = s.groundY - 3.65 * s.scale + 0.95;
@@ -643,20 +691,22 @@ function tickBambooSpears() {
                 try {
                     const spear = dim.spawnEntity("cw:projectile", { x: s.x, y: peekY, z: s.z });
                     spear.addTag(`owner_${s.bossId}`);
-                    spear.addTag("bamboo");
-                    spear.setProperty("cw:tex_index", 11);
+                    spear.addTag(s.isCrimson ? "crimson_bamboo" : "bamboo");
+                    spear.setProperty("cw:tex_index", s.isCrimson ? 12 : 11);
                     spear.setProperty("cw:scale", s.scale);
                     spear.setRotation({ x: 0, y: Math.floor(Math.random() * 4) * 90 });
                     s.ent = spear;
-                    dim.playSound("block.bamboo.step", { x: s.x, y: s.groundY, z: s.z }, { volume: 1.1, pitch: 0.8 });
+                    dim.playSound("block.bamboo.step", { x: s.x, y: s.groundY, z: s.z }, { volume: 1.1, pitch: s.isCrimson ? 0.65 : 0.8 });
                 } catch { }
             } else if (s.ent.isValid) {
-                // 突き出す直前のガタガタ振動アニメーション
-                const jitterX = (s.peekTicks % 2 === 0 ? 0.07 : -0.07);
+                const jitterX = s.peekTicks % 2 === 0 ? 0.08 : -0.08;
                 try {
                     s.ent.teleport({ x: s.x + jitterX, y: peekY, z: s.z - jitterX });
                     if (s.peekTicks % 5 === 0) {
-                        dim.spawnParticle("minecraft:basic_smoke_particle", { x: s.x, y: s.groundY + 0.15, z: s.z });
+                        dim.spawnParticle(
+                            s.isCrimson ? "minecraft:flame_particle" : "minecraft:basic_smoke_particle",
+                            { x: s.x, y: s.groundY + 0.2, z: s.z }
+                        );
                     }
                 } catch { }
             }
@@ -674,7 +724,7 @@ function tickBambooSpears() {
                 try {
                     s.ent.teleport({ x: s.x, y: curY, z: s.z });
                     if (s.thrustTick === 1) {
-                        dim.playSound("block.bamboo.place", { x: s.x, y: s.groundY, z: s.z }, { volume: 1.6, pitch: 0.7 });
+                        dim.playSound("block.bamboo.place", { x: s.x, y: s.groundY, z: s.z }, { volume: 1.6, pitch: s.isCrimson ? 0.55 : 0.7 });
                         dim.playSound("mob.player.attack.strong", { x: s.x, y: s.groundY, z: s.z }, { volume: 1.2, pitch: 0.85 });
                     }
                 } catch { }
@@ -707,7 +757,8 @@ function tickBambooSpears() {
 
                         try {
                             v.applyDamage(s.damage, dmgOpts);
-                            v.applyImpulse({ x: 0, y: 1.05, z: 0 });
+                            if (s.isCrimson) v.setOnFire?.(3, true);
+                            v.applyImpulse({ x: 0, y: 1.08, z: 0 });
                             dim.spawnParticle("minecraft:crit_emitter", {
                                 x: v.location.x,
                                 y: v.location.y + 1.0,
@@ -745,7 +796,46 @@ function tickBambooSpears() {
 }
 
 // ============================================================================
-// 技2：大ジャンプ・大地震プレス（本体が高く飛び上がるモーションで着地衝撃波を察知＆ジャンプ回避）
+// 共通ヘルパー：黄金大車輪刃（gold_shuriken: 14）＆ 鬼火だるま弾（daruma_fireball: 13）
+// ============================================================================
+
+function fireRadialShurikenRing(boss, baseAngleDeg, count, speed = 1.05, scale = 1.2) {
+    const loc = boss.location;
+    try {
+        boss.dimension.playSound("mob.player.attack.sweep", loc, { volume: 1.8, pitch: 0.7 });
+    } catch { }
+
+    for (let i = 0; i < count; i++) {
+        const deg = baseAngleDeg + (360 * i) / count;
+        const dir = yawToDir(deg);
+        Shoot.fire(boss, {
+            type: "cw:projectile",
+            customId: "cw:daruma_shuriken",
+            tag: "gold_shuriken",
+            scale,
+            spin: true,
+            speed,
+            radius: 0.85,
+            maxLife: 44,
+            excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
+            startPos: {
+                x: loc.x + dir.x * BOSS_BODY_OUTER_R,
+                y: loc.y + 1.15,
+                z: loc.z + dir.z * BOSS_BODY_OUTER_R
+            },
+            direction: { x: dir.x, y: 0.0, z: dir.z },
+            onTick: (proj) => {
+                try {
+                    proj.dimension.spawnParticle("minecraft:crit_emitter", proj.location);
+                } catch { }
+            }
+        });
+    }
+}
+
+// ============================================================================
+// 技2：大ジャンプ・大地震プレス
+// 後半：地面から『黒曜溶岩柱（magma_pillar: 15）』の結晶スパイク波が4連隆起＋黄金車輪刃12方向！
 // ============================================================================
 
 function executeRaidEarthquake(boss, isPhase2) {
@@ -778,16 +868,18 @@ function executeRaidEarthquake(boss, isPhase2) {
         } catch { }
     }
 
+    const step = isPhase2 ? 6 : 7;
     pendingQuakeRings.push(
-        { dimName, bossId: boss.id, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: 7, innerR: 8.8, outerR: 15.0, visualR: 12.0, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds },
-        { dimName, bossId: boss.id, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: 14, innerR: 14.8, outerR: 21.5, visualR: 18.2, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds },
-        { dimName, bossId: boss.id, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: 21, innerR: 21.2, outerR: 28.5, visualR: 25.0, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds }
+        { dimName, bossId: boss.id, isPhase2, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: step, innerR: 8.8, outerR: 15.0, visualR: 12.0, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds },
+        { dimName, bossId: boss.id, isPhase2, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: step * 2, innerR: 14.8, outerR: 21.5, visualR: 18.2, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds },
+        { dimName, bossId: boss.id, isPhase2, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: step * 3, innerR: 21.2, outerR: 28.5, visualR: 25.0, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds }
     );
 
     if (isPhase2) {
         pendingQuakeRings.push({
-            dimName, bossId: boss.id, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: 28, innerR: 28.2, outerR: 36.0, visualR: 32.0, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds
+            dimName, bossId: boss.id, isPhase2: true, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: step * 4, innerR: 28.2, outerR: 36.5, visualR: 32.2, damage: QUAKE_RING_DAMAGE, hitIds: sharedHitIds
         });
+        fireRadialShurikenRing(boss, 15, 12, 0.98, 1.2);
     }
 }
 
@@ -806,8 +898,7 @@ function tickPendingQuakeRings() {
             continue;
         }
 
-        // 地面から実際に土・石ブロックが波状に隆起して迫ってくる視覚表現！
-        const pts = Math.max(18, Math.round(r.visualR * 1.6));
+        const pts = Math.max(20, Math.round(r.visualR * 1.65));
         for (let p = 0; p < pts; p++) {
             const ang = (Math.PI * 2 * p) / pts;
             const px = r.cx + Math.cos(ang) * r.visualR;
@@ -815,20 +906,24 @@ function tickPendingQuakeRings() {
             const py = findGroundY(dim, px, r.cy, pz);
             try {
                 if (p % 2 === 0) {
-                    const chunk = dim.spawnEntity("cw:projectile", { x: px, y: py + 0.1, z: pz });
+                    const chunk = dim.spawnEntity("cw:projectile", { x: px, y: py - (r.isPhase2 ? 0.35 : -0.1), z: pz });
                     chunk.addTag(`owner_${r.bossId}`);
-                    chunk.addTag("stone");
-                    chunk.setProperty("cw:tex_index", 6);
-                    chunk.setProperty("cw:scale", 0.9);
-                    activeDebrisChunks.push({ proj: chunk, vy: 0.22, ticksLeft: 6 });
+                    chunk.addTag(r.isPhase2 ? "magma_pillar" : "stone");
+                    chunk.setProperty("cw:tex_index", r.isPhase2 ? 15 : 6);
+                    chunk.setProperty("cw:scale", r.isPhase2 ? 0.85 : 0.9);
+                    chunk.setRotation({ x: 0, y: ((ang * 180) / Math.PI) % 360 });
+                    activeDebrisChunks.push({ proj: chunk, vy: r.isPhase2 ? 0.26 : 0.22, ticksLeft: 7 });
                 } else {
-                    dim.spawnParticle("minecraft:basic_smoke_particle", { x: px, y: py + 0.35, z: pz });
+                    dim.spawnParticle(
+                        r.isPhase2 ? "minecraft:lava_particle" : "minecraft:basic_smoke_particle",
+                        { x: px, y: py + 0.35, z: pz }
+                    );
                 }
             } catch { }
         }
 
         try {
-            dim.playSound("dig.stone", { x: r.cx, y: r.cy, z: r.cz }, { volume: 1.8, pitch: 0.55 });
+            dim.playSound("dig.stone", { x: r.cx, y: r.cy, z: r.cz }, { volume: 1.8, pitch: r.isPhase2 ? 0.45 : 0.55 });
         } catch { }
 
         const boss = world.getEntity(r.bossId);
@@ -851,13 +946,14 @@ function tickPendingQuakeRings() {
                 const dist = Math.hypot(v.location.x - r.cx, v.location.z - r.cz);
                 if (dist < r.innerR || dist > r.outerR) continue;
 
-                // 隆起する石の波をジャンプで飛び越えれば完全回避！
+                // 隆起波に合わせてジャンプすれば完全回避！
                 const gy = findGroundY(dim, v.location.x, r.cy, v.location.z);
                 if (v.location.y - gy > 1.35) continue;
 
                 r.hitIds.add(v.id);
                 try {
                     v.applyDamage(r.damage, dmgOpts);
+                    if (r.isPhase2) v.setOnFire?.(3, true);
                     const dx = v.location.x - r.cx;
                     const dz = v.location.z - r.cz;
                     const d = dist || 1;
@@ -870,12 +966,14 @@ function tickPendingQuakeRings() {
 
 // ============================================================================
 // 技3：高速コマ回転・全方位スパイラル弾幕
+// 後半：『鬼火だるま弾（daruma_fireball: 13）』と『黄金大車輪刃（gold_shuriken: 14）』が交互に逆回転5連射＋狙い撃ち弾！
 // ============================================================================
 
-function fireSpiralBarrageVolley(boss, baseAngleDeg, count, tag) {
+function fireSpiralBarrageVolley(boss, baseAngleDeg, count, tag, speed = 0.92, scale = 0.95) {
     const loc = boss.location;
+    const isShuriken = tag === "gold_shuriken";
     try {
-        boss.dimension.playSound("mob.blaze.shoot", loc, { volume: 1.6, pitch: 0.75 });
+        boss.dimension.playSound(isShuriken ? "mob.player.attack.sweep" : "mob.blaze.shoot", loc, { volume: 1.6, pitch: 0.78 });
         boss.dimension.playSound("block.bell.hit", loc, { volume: 1.5, pitch: 1.2 });
     } catch { }
 
@@ -884,23 +982,59 @@ function fireSpiralBarrageVolley(boss, baseAngleDeg, count, tag) {
         const dir = yawToDir(deg);
         Shoot.fire(boss, {
             type: "cw:projectile",
-            customId: "cw:daruma_barrage_orb",
+            customId: isShuriken ? "cw:daruma_shuriken" : "cw:daruma_barrage_orb",
             tag,
-            scale: 0.85,
+            scale,
             spin: true,
-            speed: 0.92,
-            radius: 0.72,
+            speed,
+            radius: isShuriken ? 0.82 : 0.74,
             maxLife: 48,
             excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
             startPos: {
                 x: loc.x + dir.x * BOSS_BODY_OUTER_R,
-                y: loc.y + 1.6,
+                y: loc.y + (isShuriken ? 1.25 : 1.6),
                 z: loc.z + dir.z * BOSS_BODY_OUTER_R
             },
             direction: { x: dir.x, y: -0.01, z: dir.z },
             onTick: (proj) => {
                 try {
-                    proj.dimension.spawnParticle("minecraft:flame_particle", proj.location);
+                    proj.dimension.spawnParticle(
+                        isShuriken ? "minecraft:crit_emitter" : "minecraft:flame_particle",
+                        proj.location
+                    );
+                } catch { }
+            }
+        });
+    }
+}
+
+function fireAimedFireballSpread(boss, spreadOffsets, speed = 1.15) {
+    const target = findPrimaryTarget(boss);
+    if (!target || !target.isValid) return;
+    const loc = boss.location;
+    const baseYaw = dirToYaw(target.location.x - loc.x, target.location.z - loc.z);
+
+    for (const off of spreadOffsets) {
+        const dir = yawToDir(baseYaw + off);
+        Shoot.fire(boss, {
+            type: "cw:projectile",
+            customId: "cw:daruma_barrage_orb",
+            tag: "daruma_fireball",
+            scale: 1.1,
+            spin: true,
+            speed,
+            radius: 0.8,
+            maxLife: 45,
+            excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
+            startPos: {
+                x: loc.x + dir.x * BOSS_BODY_OUTER_R,
+                y: loc.y + 1.8,
+                z: loc.z + dir.z * BOSS_BODY_OUTER_R
+            },
+            direction: { x: dir.x, y: -0.02, z: dir.z },
+            onTick: (proj) => {
+                try {
+                    proj.dimension.spawnParticle("minecraft:lava_particle", proj.location);
                 } catch { }
             }
         });
@@ -908,10 +1042,11 @@ function fireSpiralBarrageVolley(boss, baseAngleDeg, count, tag) {
 }
 
 // ============================================================================
-// 技4：大きく仰け反って正面へ頭突き → 顔の向き（正面5方向）へ岩石隆起波が走る！
+// 技4：大きく仰け反って正面へ頭突き → 正面扇状へ岩石/黒曜溶岩柱が突き進む！
+// 後半：『黒曜溶岩柱（magma_pillar: 15）』7方向 → 隙間埋め6方向＋正面鬼火だるま弾5Way（横・背後は完全安全！）
 // ============================================================================
 
-function launchForwardFissureFan(boss, faceYaw, isSecondWave) {
+function launchForwardFissureFan(boss, faceYaw, isPhase2, isSecondWave) {
     const dim = boss.dimension;
     const dimName = dim.id.replace("minecraft:", "");
     const loc = boss.location;
@@ -928,21 +1063,52 @@ function launchForwardFissureFan(boss, faceYaw, isSecondWave) {
         dim.playSound("dig.stone", loc, { volume: 2.0, pitch: 0.5 });
     } catch { }
 
-    // だるまが頭突きした正面扇状（-48°, -24°, 0°, +24°, +48°）へ実体マグマ岩が進行！横〜背後へ回れば完全安全！
-    const offsets = isSecondWave ? [-36, -12, 12, 36] : [-48, -24, 0, 24, 48];
+    let offsets;
+    if (!isPhase2) {
+        offsets = [-48, -24, 0, 24, 48];
+    } else {
+        offsets = isSecondWave
+            ? [-50, -30, -10, 10, 30, 50]
+            : [-60, -40, -20, 0, 20, 40, 60];
+    }
+
     for (const off of offsets) {
         activeFissureLines.push({
             dimName,
             bossId: boss.id,
+            isPhase2,
             originX: loc.x,
             originY: loc.y,
             originZ: loc.z,
             yaw: faceYaw + off,
             step: 1,
-            maxSteps: 16,
+            maxSteps: isPhase2 ? 18 : 16,
             tickTimer: 0,
             hitIds: sharedHitIds
         });
+    }
+
+    if (isPhase2 && !isSecondWave) {
+        for (const off of [-44, -22, 0, 22, 44]) {
+            const dir = yawToDir(faceYaw + off);
+            Shoot.fire(boss, {
+                type: "cw:projectile",
+                customId: "cw:daruma_barrage_orb",
+                tag: "daruma_fireball",
+                scale: 1.15,
+                spin: true,
+                speed: 1.12,
+                radius: 0.8,
+                maxLife: 38,
+                excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
+                startPos: {
+                    x: loc.x + dir.x * BOSS_BODY_OUTER_R,
+                    y: loc.y + 1.6,
+                    z: loc.z + dir.z * BOSS_BODY_OUTER_R
+                },
+                direction: { x: dir.x, y: 0.0, z: dir.z }
+            });
+        }
     }
 }
 
@@ -962,7 +1128,7 @@ function tickFissureLinesAndDebris() {
         try {
             const p = ch.proj.location;
             ch.proj.teleport({ x: p.x, y: p.y + ch.vy, z: p.z });
-            ch.vy -= 0.06;
+            ch.vy -= 0.055;
         } catch {
             try { ch.proj.remove(); } catch { }
             activeDebrisChunks.splice(i, 1);
@@ -972,7 +1138,7 @@ function tickFissureLinesAndDebris() {
     for (let i = activeFissureLines.length - 1; i >= 0; i--) {
         const f = activeFissureLines[i];
         f.tickTimer++;
-        if (f.tickTimer < 2) continue;
+        if (f.tickTimer < (f.isPhase2 ? 1 : 2)) continue;
         f.tickTimer = 0;
 
         let dim;
@@ -988,17 +1154,23 @@ function tickFissureLinesAndDebris() {
         const fx = f.originX + dir.x * dist;
         const fz = f.originZ + dir.z * dist;
         const fy = findGroundY(dim, fx, f.originY, fz);
-        const point = { x: fx, y: fy + 0.15, z: fz };
+        const point = { x: fx, y: fy - (f.isPhase2 ? 0.3 : -0.15), z: fz };
 
         try {
-            const isMagma = f.step % 2 === 0;
             const chunk = dim.spawnEntity("cw:projectile", point);
             chunk.addTag(`owner_${f.bossId}`);
-            chunk.addTag(isMagma ? "magma" : "obsidian");
-            chunk.setProperty("cw:scale", 1.0);
-            chunk.setProperty("cw:tex_index", isMagma ? 9 : 8);
-            chunk.setRotation({ x: 18, y: (f.yaw + f.step * 35) % 360 });
-            activeDebrisChunks.push({ proj: chunk, vy: 0.25, ticksLeft: 7 });
+            if (f.isPhase2) {
+                chunk.addTag("magma_pillar");
+                chunk.setProperty("cw:scale", 1.05);
+                chunk.setProperty("cw:tex_index", 15);
+            } else {
+                const isMagma = f.step % 2 === 0;
+                chunk.addTag(isMagma ? "magma" : "obsidian");
+                chunk.setProperty("cw:scale", 1.0);
+                chunk.setProperty("cw:tex_index", isMagma ? 9 : 8);
+            }
+            chunk.setRotation({ x: 12, y: (f.yaw + f.step * 35) % 360 });
+            activeDebrisChunks.push({ proj: chunk, vy: 0.27, ticksLeft: 8 });
         } catch { }
 
         const boss = world.getEntity(f.bossId);
@@ -1008,7 +1180,7 @@ function tickFissureLinesAndDebris() {
 
         try {
             const victims = dim.getEntities({
-                location: point,
+                location: { x: fx, y: fy + 0.4, z: fz },
                 maxDistance: 2.0,
                 excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile", CORE_ID]
@@ -1022,7 +1194,7 @@ function tickFissureLinesAndDebris() {
                 try {
                     v.applyDamage(FISSURE_LINE_DAMAGE, dmgOpts);
                     v.setOnFire?.(4, true);
-                    v.applyImpulse({ x: dir.x * 0.5, y: 0.85, z: dir.z * 0.5 });
+                    v.applyImpulse({ x: dir.x * 0.55, y: 0.88, z: dir.z * 0.55 });
                 } catch { }
             }
         } catch { }
@@ -1035,8 +1207,10 @@ function tickFissureLinesAndDebris() {
 }
 
 // ============================================================================
-// 技5＆技10：だるま頭頂から実際に打ち上げられ、放物線を描いて落ちてくる隕石・大岩！
-// （空を飛んでくる実体ブロックの軌道を見て自然に避けられる）
+// 技5＆技10：頭頂から打ち上げられて放物線で降ってくる隕石・大岩！
+// 後半：
+// - 技5（噴火メテオ）：巨大な『鬼火だるま弾（13）』が空から大量に降り注ぎ、着弾地点から十字に『紅蓮竹槍（12）』の穂先が出現！
+// - 技10（頭上投擲）：超巨大な鬼火だるま弾（scale 2.5）を4連投し、着弾時に『黄金大車輪刃（14）』8方向へ炸裂！
 // ============================================================================
 
 function launchVolcanoMeteorsFromHead(boss, isPhase2) {
@@ -1051,15 +1225,23 @@ function launchVolcanoMeteorsFromHead(boss, isPhase2) {
     } catch { }
 
     const spots = [];
-    const targets = getAllRaidTargets(boss, 42);
+    const targets = getAllRaidTargets(boss, 44);
     for (const t of targets) {
         spots.push({ x: t.location.x, z: t.location.z });
+        if (isPhase2) {
+            try {
+                const v = t.getVelocity();
+                if (Math.hypot(v.x, v.z) > 0.06) {
+                    spots.push({ x: t.location.x + v.x * 14, z: t.location.z + v.z * 14 });
+                }
+            } catch { }
+        }
     }
 
-    const extraCount = isPhase2 ? 9 : 6;
+    const extraCount = isPhase2 ? 12 : 6;
     for (let i = 0; i < extraCount; i++) {
         const ang = Math.random() * Math.PI * 2;
-        const dist = 7.0 + Math.random() * 28.0;
+        const dist = 7.0 + Math.random() * 29.0;
         spots.push({
             x: loc.x + Math.cos(ang) * dist,
             z: loc.z + Math.sin(ang) * dist
@@ -1071,6 +1253,7 @@ function launchVolcanoMeteorsFromHead(boss, isPhase2) {
         const gy = findGroundY(dim, sp.x, loc.y, sp.z);
         activeArcingRocks.push({
             kind: "meteor",
+            isPhase2,
             dimName,
             bossId: boss.id,
             startX: loc.x,
@@ -1080,14 +1263,14 @@ function launchVolcanoMeteorsFromHead(boss, isPhase2) {
             targetY: gy,
             targetZ: sp.z,
             peakHeight: 15.0 + (i % 3) * 2.5,
-            tick: -(i * 3), // 頭頂から順番にポンポン噴火打ち上げ！
-            totalTicks: 34,
+            tick: -(i * (isPhase2 ? 2 : 3)),
+            totalTicks: isPhase2 ? 30 : 34,
             ent: null
         });
     }
 }
 
-function updateOverheadBoulderProp(boss, data) {
+function updateOverheadBoulderProp(boss, data, isPhase2) {
     const dim = boss.dimension;
     const holdPos = {
         x: boss.location.x,
@@ -1099,9 +1282,9 @@ function updateOverheadBoulderProp(boss, data) {
         try {
             const prop = dim.spawnEntity("cw:projectile", holdPos);
             prop.addTag(`owner_${boss.id}`);
-            prop.addTag("obsidian");
-            prop.setProperty("cw:tex_index", 8);
-            prop.setProperty("cw:scale", 2.2);
+            prop.addTag(isPhase2 ? "daruma_fireball" : "obsidian");
+            prop.setProperty("cw:tex_index", isPhase2 ? 13 : 8);
+            prop.setProperty("cw:scale", isPhase2 ? 2.5 : 2.2);
             data.heldBoulderId = prop.id;
         } catch { }
         return;
@@ -1110,7 +1293,7 @@ function updateOverheadBoulderProp(boss, data) {
     try {
         const prop = world.getEntity(data.heldBoulderId);
         if (prop && prop.isValid) {
-            prop.teleport(holdPos, { rotation: { x: 0, y: data.yaw } });
+            prop.teleport(holdPos, { rotation: { x: 0, y: (data.yaw + globalTick * 14) % 360 } });
         } else {
             data.heldBoulderId = null;
         }
@@ -1119,7 +1302,7 @@ function updateOverheadBoulderProp(boss, data) {
     }
 }
 
-function throwArcingBoulder(boss, data, offsetAngleDeg) {
+function throwArcingBoulder(boss, data, offsetAngleDeg, isPhase2) {
     removeHeldBoulder(data);
     const dim = boss.dimension;
     const dimName = dim.id.replace("minecraft:", "");
@@ -1148,6 +1331,7 @@ function throwArcingBoulder(boss, data, offsetAngleDeg) {
 
     activeArcingRocks.push({
         kind: "boulder",
+        isPhase2,
         dimName,
         bossId: boss.id,
         startX: loc.x,
@@ -1158,7 +1342,7 @@ function throwArcingBoulder(boss, data, offsetAngleDeg) {
         targetZ: tz,
         peakHeight: 9.5,
         tick: 0,
-        totalTicks: 28,
+        totalTicks: isPhase2 ? 24 : 28,
         ent: null
     });
 }
@@ -1190,9 +1374,15 @@ function tickArcingRocks() {
             try {
                 const rock = dim.spawnEntity("cw:projectile", { x: curX, y: arcY, z: curZ });
                 rock.addTag(`owner_${r.bossId}`);
-                rock.addTag(r.kind === "boulder" ? "obsidian" : "magma");
-                rock.setProperty("cw:tex_index", r.kind === "boulder" ? 8 : 9);
-                rock.setProperty("cw:scale", r.kind === "boulder" ? 2.2 : 1.5);
+                if (r.isPhase2) {
+                    rock.addTag("daruma_fireball");
+                    rock.setProperty("cw:tex_index", 13);
+                    rock.setProperty("cw:scale", r.kind === "boulder" ? 2.4 : 1.6);
+                } else {
+                    rock.addTag(r.kind === "boulder" ? "obsidian" : "magma");
+                    rock.setProperty("cw:tex_index", r.kind === "boulder" ? 8 : 9);
+                    rock.setProperty("cw:scale", r.kind === "boulder" ? 2.2 : 1.5);
+                }
                 r.ent = rock;
             } catch { }
         }
@@ -1202,11 +1392,11 @@ function tickArcingRocks() {
                 try {
                     r.ent.teleport(
                         { x: curX, y: arcY, z: curZ },
-                        { rotation: { x: (r.tick * 24) % 360, y: (r.tick * 30) % 360 } }
+                        { rotation: { x: (r.tick * 24) % 360, y: (r.tick * 32) % 360 } }
                     );
                     if (r.tick % 2 === 0) {
                         dim.spawnParticle(
-                            r.kind === "boulder" ? "minecraft:basic_smoke_particle" : "minecraft:flame_particle",
+                            r.isPhase2 ? "minecraft:lava_particle" : (r.kind === "boulder" ? "minecraft:basic_smoke_particle" : "minecraft:flame_particle"),
                             { x: curX, y: arcY + 0.8, z: curZ }
                         );
                     }
@@ -1215,7 +1405,6 @@ function tickArcingRocks() {
             continue;
         }
 
-        // 着弾粉砕！
         if (r.ent?.isValid) {
             try { r.ent.remove(); } catch { }
         }
@@ -1245,7 +1434,7 @@ function tickArcingRocks() {
                 if (!v || !v.isValid || v.id === r.bossId) continue;
                 try {
                     v.applyDamage(blastDmg, dmgOpts);
-                    if (r.kind === "meteor") v.setOnFire?.(4, true);
+                    if (r.kind === "meteor" || r.isPhase2) v.setOnFire?.(4, true);
                     const dx = v.location.x - r.targetX;
                     const dz = v.location.z - r.targetZ;
                     const d = Math.hypot(dx, dz) || 1;
@@ -1255,70 +1444,109 @@ function tickArcingRocks() {
         } catch { }
 
         if (r.kind === "boulder" && boss && boss.isValid) {
-            for (let s = 0; s < 6; s++) {
-                const dir = yawToDir(s * 60 + 15);
+            // 前半は丸石6方向、後半は黄金大車輪刃8方向へ高速分裂！
+            const shardCount = r.isPhase2 ? 8 : 6;
+            for (let s = 0; s < shardCount; s++) {
+                const dir = yawToDir((360 * s) / shardCount + 15);
                 Shoot.fire(boss, {
                     type: "cw:projectile",
-                    customId: "cw:daruma_boulder_shard",
-                    tag: "cobblestone",
-                    scale: 0.75,
+                    customId: r.isPhase2 ? "cw:daruma_shuriken" : "cw:daruma_boulder_shard",
+                    tag: r.isPhase2 ? "gold_shuriken" : "cobblestone",
+                    scale: r.isPhase2 ? 1.1 : 0.75,
                     spin: true,
-                    speed: 0.70,
-                    radius: 0.65,
-                    maxLife: 28,
+                    speed: r.isPhase2 ? 0.92 : 0.70,
+                    radius: r.isPhase2 ? 0.8 : 0.65,
+                    maxLife: 30,
                     excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
                     startPos: { x: r.targetX + dir.x * 1.2, y: r.targetY + 1.0, z: r.targetZ + dir.z * 1.2 },
-                    direction: { x: dir.x, y: 0.02, z: dir.z }
+                    direction: { x: dir.x, y: 0.01, z: dir.z }
                 });
+            }
+        } else if (r.kind === "meteor" && r.isPhase2) {
+            // 後半の噴火メテオは着弾クレーターから十字4本の紅蓮竹槍が顔を出して追撃！
+            const shared = new Set();
+            for (const [ox, oz] of [[2.8, 0], [-2.8, 0], [0, 2.8], [0, -2.8]]) {
+                const bx = r.targetX + ox;
+                const bz = r.targetZ + oz;
+                queueBambooSpear(r.dimName, r.bossId, bx, findGroundY(dim, bx, r.targetY, bz), bz, 18, BAMBOO_DAMAGE_P2, 1.35, shared, true);
             }
         }
     }
 }
 
 // ============================================================================
-// 新技7：大きく片側へ体を倒して溜め → 正面180°の大薙ぎ払い衝撃波！
-// （だるまの顔の向き・傾きを見て『だるまの背中側』へ回り込めば完全回避！）
+// 新技7：大きく片側へ体を倒して溜め → 正面180°の大薙ぎ払い！
+// 後半：『黄金大車輪刃（14）』の正面180°2段大薙ぎ払い＋正面アークに黒曜溶岩柱！
+// （溜めモーション中に『だるまの背中側』へ回り込めば後半でも100%完全回避！）
 // ============================================================================
 
-function executeFrontHemisphereSweep(boss, lockedFrontYaw) {
+function executeFrontHemisphereSweep(boss, lockedFrontYaw, isPhase2, isFollowUpWave = false) {
     const dim = boss.dimension;
     const loc = boss.location;
 
     try {
-        dim.playSound("mob.warden.sonic_boom", loc, { volume: 1.8, pitch: 0.8 });
+        dim.playSound(isPhase2 ? "mob.player.attack.sweep" : "mob.warden.sonic_boom", loc, { volume: 1.9, pitch: 0.75 });
         dim.playSound("random.explode", loc, { volume: 2.0, pitch: 0.6 });
-        dim.runCommand(`camerashake add @a[x=${loc.x},y=${loc.y},z=${loc.z},r=38] 0.55 0.5 rotational`);
+        if (!isFollowUpWave) {
+            dim.runCommand(`camerashake add @a[x=${loc.x},y=${loc.y},z=${loc.z},r=38] 0.55 0.5 rotational`);
+        }
     } catch { }
 
-    // 正面180°（-90°〜+90°）へ目に見える衝撃波弾を一斉放射（背中側180°は完全に安全！）
-    for (let off = -85; off <= 85; off += 17) {
+    const stepDeg = isPhase2 ? 14 : 17;
+    const startOff = isFollowUpWave ? -77 : -84;
+    const endOff = isFollowUpWave ? 77 : 84;
+
+    for (let off = startOff; off <= endOff; off += stepDeg) {
         const dir = yawToDir(lockedFrontYaw + off);
+        const useShuriken = isPhase2;
         Shoot.fire(boss, {
             type: "cw:projectile",
-            customId: "cw:daruma_barrage_orb",
-            tag: "stone",
-            scale: 0.95,
+            customId: useShuriken ? "cw:daruma_shuriken" : "cw:daruma_barrage_orb",
+            tag: useShuriken ? (isFollowUpWave && Math.abs(off) % 28 === 7 ? "daruma_fireball" : "gold_shuriken") : "stone",
+            scale: useShuriken ? 1.35 : 0.95,
             spin: true,
-            speed: 1.28,
+            speed: isPhase2 ? 1.36 : 1.28,
             radius: 0.95,
-            maxLife: 24,
+            maxLife: 26,
             penetrateEntity: true,
             excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
             startPos: {
                 x: loc.x + dir.x * BOSS_BODY_OUTER_R,
-                y: loc.y + 1.4,
+                y: loc.y + 1.3,
                 z: loc.z + dir.z * BOSS_BODY_OUTER_R
             },
             direction: { x: dir.x, y: 0.0, z: dir.z },
             onTick: (proj) => {
                 try {
-                    proj.dimension.spawnParticle("minecraft:basic_smoke_particle", proj.location);
+                    proj.dimension.spawnParticle(
+                        useShuriken ? "minecraft:crit_emitter" : "minecraft:basic_smoke_particle",
+                        proj.location
+                    );
                 } catch { }
             }
         });
     }
 
-    // 近距離の正面180°に直接なぎ払い判定
+    if (isFollowUpWave) return;
+
+    if (isPhase2) {
+        // 正面11mの半円アークに黒曜溶岩柱が突き出す
+        for (let off = -80; off <= 80; off += 16) {
+            const dir = yawToDir(lockedFrontYaw + off);
+            const px = loc.x + dir.x * 11.2;
+            const pz = loc.z + dir.z * 11.2;
+            const py = findGroundY(dim, px, loc.y, pz);
+            try {
+                const spk = dim.spawnEntity("cw:projectile", { x: px, y: py - 0.3, z: pz });
+                spk.addTag(`owner_${boss.id}`);
+                spk.addTag("magma_pillar");
+                spk.setProperty("cw:tex_index", 15);
+                spk.setProperty("cw:scale", 1.15);
+                activeDebrisChunks.push({ proj: spk, vy: 0.28, ticksLeft: 9 });
+            } catch { }
+        }
+    }
+
     const near = getAllRaidTargets(boss, 13.0);
     for (const v of near) {
         const dx = v.location.x - loc.x;
@@ -1340,11 +1568,11 @@ function executeFrontHemisphereSweep(boss, lockedFrontYaw) {
 }
 
 // ============================================================================
-// 新技8：風船のように約1.5倍に巨大膨張 → 近距離大爆発 → 細長く縮んで外周竹槍リング！
-// （本体がぷくーっと膨らむアニメーションを見て離れ、爆発後に細く縮むのを見て懐へ入る！）
+// 新技8：風船膨張バースト → 細長く縮んで外周竹槍リング！
+// 後半：近距離爆発と同時に鬼火だるま弾12方向発射 → 外周に『紅蓮竹槍（12）』3重リングが順番に出現！
 // ============================================================================
 
-function executeSwellCloseBurst(boss) {
+function executeSwellCloseBurst(boss, isPhase2) {
     const dim = boss.dimension;
     const loc = boss.location;
 
@@ -1371,64 +1599,95 @@ function executeSwellCloseBurst(boss) {
         } catch { }
     }
 
-    // 直後に外周（16m・23m）から竹槍の穂先がニョキッと顔を出す（内側14m以内へ戻れば完全安全！）
+    if (isPhase2) {
+        fireSpiralBarrageVolley(boss, 0, 12, "daruma_fireball", 0.96, 1.05);
+    }
+
     const dimName = dim.id.replace("minecraft:", "");
-    const shared = new Set();
-    for (const ringR of [16.0, 22.5]) {
-        const cnt = ringR < 18 ? 16 : 22;
-        for (let i = 0; i < cnt; i++) {
-            const ang = (Math.PI * 2 * i) / cnt;
-            const bx = loc.x + Math.cos(ang) * ringR;
-            const bz = loc.z + Math.sin(ang) * ringR;
-            queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, 18, BAMBOO_DAMAGE_P2, 1.4, shared);
+    const rings = isPhase2
+        ? [
+            { r: 16.0, cnt: 18, peek: 18 },
+            { r: 21.0, cnt: 22, peek: 22 },
+            { r: 26.5, cnt: 26, peek: 26 }
+        ]
+        : [
+            { r: 16.0, cnt: 16, peek: 18 },
+            { r: 22.5, cnt: 22, peek: 18 }
+        ];
+
+    for (const ring of rings) {
+        const shared = new Set();
+        for (let i = 0; i < ring.cnt; i++) {
+            const ang = (Math.PI * 2 * i) / ring.cnt;
+            const bx = loc.x + Math.cos(ang) * ring.r;
+            const bz = loc.z + Math.sin(ang) * ring.r;
+            queueBambooSpear(
+                dimName,
+                boss.id,
+                bx,
+                findGroundY(dim, bx, loc.y, bz),
+                bz,
+                ring.peek,
+                isPhase2 ? BAMBOO_DAMAGE_P2 : BAMBOO_DAMAGE_P1,
+                1.42,
+                shared,
+                isPhase2
+            );
         }
     }
 }
 
 // ============================================================================
-// 新技9：本体4面に実体のマグマ砲口が装着され、だるま本体と一緒に時計回りに回転放射！
-// （砲口が付いている向きが最初から目に見え、本体の回転に合わせて歩くかジャンプで回避）
+// 新技9：本体側面に実体の砲口が装着され、時計回りに回転放射！
+// 前半：4門マグマ砲口（90°間隔）
+// 後半：6門『黒曜溶岩柱キャノン（60°間隔）』に増設＋回転中に砲口から鬼火だるま弾も発射！
 // ============================================================================
 
-function spawnLaserMuzzleProps(boss, data) {
+function spawnLaserMuzzleProps(boss, data, isPhase2) {
     cleanupEntityIds(data.muzzlePropIds);
     const dim = boss.dimension;
     const loc = boss.location;
+    const beamCount = isPhase2 ? 6 : 4;
+    const stepDeg = 360 / beamCount;
 
-    for (let b = 0; b < 4; b++) {
-        const dir = yawToDir(data.lockedAttackYaw + b * 90);
+    for (let b = 0; b < beamCount; b++) {
+        const beamYaw = data.lockedAttackYaw + b * stepDeg;
+        const dir = yawToDir(beamYaw);
         try {
             const muzzle = dim.spawnEntity("cw:projectile", {
-                x: loc.x + dir.x * 4.8,
-                y: loc.y + 1.4,
-                z: loc.z + dir.z * 4.8
+                x: loc.x + dir.x * 4.9,
+                y: loc.y + 1.35,
+                z: loc.z + dir.z * 4.9
             });
             muzzle.addTag(`owner_${boss.id}`);
-            muzzle.addTag("magma");
-            muzzle.setProperty("cw:tex_index", 9);
-            muzzle.setProperty("cw:scale", 1.35);
+            muzzle.addTag(isPhase2 ? "magma_pillar" : "magma");
+            muzzle.setProperty("cw:tex_index", isPhase2 ? 15 : 9);
+            muzzle.setProperty("cw:scale", isPhase2 ? 1.15 : 1.35);
+            muzzle.setRotation({ x: isPhase2 ? 90 : 0, y: beamYaw });
             data.muzzlePropIds.push(muzzle.id);
         } catch { }
     }
 }
 
-function updateLaserMuzzlesAndSweep(boss, data, currentYaw, firing) {
+function updateLaserMuzzlesAndSweep(boss, data, currentYaw, firing, isPhase2) {
     const dim = boss.dimension;
     const loc = boss.location;
+    const beamCount = Math.max(4, data.muzzlePropIds.length);
+    const stepDeg = 360 / beamCount;
 
     for (let b = 0; b < data.muzzlePropIds.length; b++) {
-        const beamYaw = currentYaw + b * 90;
+        const beamYaw = currentYaw + b * stepDeg;
         const dir = yawToDir(beamYaw);
         try {
             const m = world.getEntity(data.muzzlePropIds[b]);
             if (m && m.isValid) {
                 m.teleport(
                     {
-                        x: loc.x + dir.x * 4.8,
+                        x: loc.x + dir.x * 4.9,
                         y: loc.y + 1.3,
-                        z: loc.z + dir.z * 4.8
+                        z: loc.z + dir.z * 4.9
                     },
-                    { rotation: { x: 0, y: beamYaw } }
+                    { rotation: { x: isPhase2 ? 90 : 0, y: beamYaw } }
                 );
                 if (!firing && globalTick % 3 === 0) {
                     dim.spawnParticle("minecraft:lava_particle", m.location);
@@ -1445,9 +1704,13 @@ function updateLaserMuzzlesAndSweep(boss, data, currentYaw, firing) {
         } catch { }
     }
 
+    if (isPhase2 && (data.stateTicks === 10 || data.stateTicks === 24 || data.stateTicks === 38)) {
+        fireSpiralBarrageVolley(boss, currentYaw + 30, beamCount, "daruma_fireball", 1.05, 0.95);
+    }
+
     if (globalTick % 2 === 0) {
-        for (let b = 0; b < 4; b++) {
-            const dir = yawToDir(currentYaw + b * 90);
+        for (let b = 0; b < beamCount; b++) {
+            const dir = yawToDir(currentYaw + b * stepDeg);
             for (let r = 5.6; r <= 35.0; r += 2.2) {
                 const px = loc.x + dir.x * r;
                 const pz = loc.z + dir.z * r;
@@ -1473,10 +1736,10 @@ function updateLaserMuzzlesAndSweep(boss, data, currentYaw, firing) {
 
         const vYaw = dirToYaw(dx, dz);
         let hitBeam = false;
-        for (let b = 0; b < 4; b++) {
-            const beamYaw = currentYaw + b * 90;
+        for (let b = 0; b < beamCount; b++) {
+            const beamYaw = currentYaw + b * stepDeg;
             const perpDist = Math.abs(Math.sin((angleDiffDeg(vYaw, beamYaw) * Math.PI) / 180) * dist);
-            if (Math.abs(angleDiffDeg(vYaw, beamYaw)) < 45 && perpDist <= 1.25) {
+            if (Math.abs(angleDiffDeg(vYaw, beamYaw)) < stepDeg * 0.5 && perpDist <= 1.22) {
                 hitBeam = true;
                 break;
             }
@@ -1496,7 +1759,7 @@ function updateLaserMuzzlesAndSweep(boss, data, currentYaw, firing) {
 }
 
 // ============================================================================
-// 技6（超必殺）：激しい左右大揺れ＆巨大化 → 着地爆発＆内から外へ順番に顔を出す百本竹槍！
+// 技6（後半超必殺）：激しい左右大揺れ＆巨大化 → 紅蓮百本竹槍4連ウェーブ＋鬼火だるま弾＆黄金大車輪！
 // ============================================================================
 
 function executeHundredBambooCataclysm(boss, data) {
@@ -1531,10 +1794,10 @@ function executeHundredBambooCataclysm(boss, data) {
     const waveShared1 = new Set();
     const waveShared2 = new Set();
     const rings = [
-        { radius: 9.5, count: 10, peek: 18, shared: waveShared1 },
-        { radius: 16.0, count: 14, peek: 25, shared: waveShared1 },
-        { radius: 23.0, count: 18, peek: 32, shared: waveShared2 },
-        { radius: 31.0, count: 22, peek: 39, shared: waveShared2 }
+        { radius: 9.5, count: 12, peek: 18, shared: waveShared1 },
+        { radius: 16.0, count: 16, peek: 24, shared: waveShared1 },
+        { radius: 23.0, count: 20, peek: 30, shared: waveShared2 },
+        { radius: 31.0, count: 24, peek: 36, shared: waveShared2 }
     ];
 
     const baseAng = (data.yaw * Math.PI) / 180;
@@ -1543,19 +1806,21 @@ function executeHundredBambooCataclysm(boss, data) {
             const ang = baseAng + (Math.PI * 2 * i) / r.count + r.radius * 0.04;
             const bx = loc.x + Math.cos(ang) * r.radius;
             const bz = loc.z + Math.sin(ang) * r.radius;
-            queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, r.peek, ULT_BAMBOO_DAMAGE, 1.45, r.shared);
+            queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, loc.y, bz), bz, r.peek, ULT_BAMBOO_DAMAGE, 1.5, r.shared, true);
         }
     }
 
     const targetShared = new Set();
     const targets = getAllRaidTargets(boss, 44);
     for (const t of targets) {
-        for (const [ox, oz] of [[0, 0], [2.2, 0], [-2.2, 0], [0, 2.2], [0, -2.2]]) {
+        for (const [ox, oz] of [[0, 0], [2.4, 0], [-2.4, 0], [0, 2.4], [0, -2.4]]) {
             const px = t.location.x + ox;
             const pz = t.location.z + oz;
-            queueBambooSpear(dimName, boss.id, px, findGroundY(dim, px, t.location.y, pz), pz, 20, ULT_BAMBOO_DAMAGE, 1.45, targetShared);
+            queueBambooSpear(dimName, boss.id, px, findGroundY(dim, px, t.location.y, pz), pz, 20, ULT_BAMBOO_DAMAGE, 1.5, targetShared, true);
         }
     }
+
+    fireSpiralBarrageVolley(boss, data.yaw, 16, "daruma_fireball", 1.0, 1.05);
 }
 
 // ============================================================================
@@ -1630,6 +1895,18 @@ system.runInterval(() => {
             const isPhase2 = phase === 2;
             const ultReady = boss.getProperty("cw:ult_ready") ?? true;
 
+            // 後半（Phase 2）は常時オーラのように火の粉を纏って激化状態がひと目でわかる
+            if (isPhase2 && state !== 22 && globalTick % 5 === 0) {
+                try {
+                    const ang = Math.random() * Math.PI * 2;
+                    dim.spawnParticle("minecraft:lava_particle", {
+                        x: boss.location.x + Math.cos(ang) * 3.6,
+                        y: boss.location.y + 1.5 + Math.random() * 6.0,
+                        z: boss.location.z + Math.sin(ang) * 3.6
+                    });
+                } catch { }
+            }
+
             if (state === 0) {
                 try {
                     const hp = boss.getComponent("minecraft:health");
@@ -1657,10 +1934,9 @@ system.runInterval(() => {
             }
 
             const target = findPrimaryTarget(boss);
-            // 方向固定技（頭突き地裂・正面薙ぎ払い・回転砲口・転倒）の間は本体の向きを固定して予備動作から回避できるようにする！
             const lockRotationStates = new Set([7, 8, 13, 14, 17, 18, 22]);
             if (target && target.isValid && !lockRotationStates.has(state)) {
-                aimYawTowardTarget(boss, data, target, state === 0 ? 0.22 : 0.35);
+                aimYawTowardTarget(boss, data, target, state === 0 ? (isPhase2 ? 0.30 : 0.22) : 0.38);
                 try {
                     boss.setRotation({ x: 0, y: data.yaw });
                 } catch { }
@@ -1682,22 +1958,20 @@ system.runInterval(() => {
 
                 if (state === 7 || state === 13 || state === 17) {
                     if (target && target.isValid) {
-                        aimYawTowardTarget(boss, data, target, 0.9);
+                        aimYawTowardTarget(boss, data, target, 0.92);
                         try {
                             boss.setRotation({ x: 0, y: data.yaw });
                         } catch { }
                     }
                     data.lockedAttackYaw = data.yaw;
                     if (state === 17) {
-                        spawnLaserMuzzleProps(boss, data);
+                        spawnLaserMuzzleProps(boss, data, isPhase2);
                     }
                 } else if (state === 11) {
                     data.ultCd = ULT_COOLDOWN_TICKS;
                 } else if (state === 21) {
                     startBarrierRitual(boss, data);
-                }
-
-                if (state === 22) {
+                } else if (state === 22) {
                     try {
                         boss.removeEffect?.("resistance");
                     } catch { }
@@ -1718,23 +1992,37 @@ system.runInterval(() => {
                     executeRaidEarthquake(boss, isPhase2);
                 }
             } else if (state === 6) {
-                const count = isPhase2 ? 14 : 10;
-                if (data.stateTicks === 4) {
-                    fireSpiralBarrageVolley(boss, data.yaw, count, "magma");
-                } else if (data.stateTicks === 12) {
-                    fireSpiralBarrageVolley(boss, data.yaw + 18, count, "obsidian");
-                } else if (data.stateTicks === 20) {
-                    fireSpiralBarrageVolley(boss, data.yaw + 36, count, "magma");
+                if (!isPhase2) {
+                    if (data.stateTicks === 4) {
+                        fireSpiralBarrageVolley(boss, data.yaw, 10, "magma", 0.92, 0.85);
+                    } else if (data.stateTicks === 12) {
+                        fireSpiralBarrageVolley(boss, data.yaw + 18, 10, "obsidian", 0.92, 0.85);
+                    } else if (data.stateTicks === 20) {
+                        fireSpiralBarrageVolley(boss, data.yaw + 36, 10, "magma", 0.92, 0.85);
+                    }
+                } else {
+                    // 後半：鬼火だるま弾＆黄金大車輪刃の逆回転5連スパイラル＋狙い撃ち弾！
+                    if (data.stateTicks === 3) {
+                        fireSpiralBarrageVolley(boss, data.yaw, 14, "daruma_fireball", 1.02, 1.0);
+                    } else if (data.stateTicks === 8) {
+                        fireSpiralBarrageVolley(boss, data.yaw - 13, 14, "gold_shuriken", 1.08, 1.15);
+                        fireAimedFireballSpread(boss, [-16, 0, 16], 1.2);
+                    } else if (data.stateTicks === 13) {
+                        fireSpiralBarrageVolley(boss, data.yaw + 26, 14, "daruma_fireball", 1.02, 1.0);
+                    } else if (data.stateTicks === 18) {
+                        fireSpiralBarrageVolley(boss, data.yaw - 26, 14, "gold_shuriken", 1.08, 1.15);
+                        fireAimedFireballSpread(boss, [-24, -8, 8, 24], 1.2);
+                    } else if (data.stateTicks === 23) {
+                        fireSpiralBarrageVolley(boss, data.yaw + 13, 16, "daruma_fireball", 1.06, 1.05);
+                    }
                 }
             } else if (state === 8) {
-                // 正面頭突き地裂波（だるまの顔の正面から扇状に走るため横・背後が安全）
                 if (data.stateTicks === 3) {
-                    launchForwardFissureFan(boss, data.lockedAttackYaw, false);
-                } else if (isPhase2 && data.stateTicks === 14) {
-                    launchForwardFissureFan(boss, data.lockedAttackYaw + 22.5, true);
+                    launchForwardFissureFan(boss, data.lockedAttackYaw, isPhase2, false);
+                } else if (isPhase2 && data.stateTicks === 12) {
+                    launchForwardFissureFan(boss, data.lockedAttackYaw, true, true);
                 }
             } else if (state === 10) {
-                // 頭頂から空へ実際にマグマ塊を噴火打ち上げ
                 if (data.stateTicks === 3) {
                     launchVolcanoMeteorsFromHead(boss, isPhase2);
                 }
@@ -1742,15 +2030,15 @@ system.runInterval(() => {
                 if (data.stateTicks === 4) {
                     executeHundredBambooCataclysm(boss, data);
                 } else if (data.stateTicks === 14) {
-                    fireSpiralBarrageVolley(boss, data.yaw + 12, 14, "magma");
+                    fireRadialShurikenRing(boss, data.yaw + 11, 16, 1.08, 1.25);
                 }
             } else if (state === 14) {
-                // 片側へ大きく傾いた予備動作から正面180°を一気になぎ払う（背中側が安全）
                 if (data.stateTicks === 4) {
-                    executeFrontHemisphereSweep(boss, data.lockedAttackYaw);
+                    executeFrontHemisphereSweep(boss, data.lockedAttackYaw, isPhase2, false);
+                } else if (isPhase2 && data.stateTicks === 12) {
+                    executeFrontHemisphereSweep(boss, data.lockedAttackYaw, true, true);
                 }
             } else if (state === 15) {
-                // 風船のように膨張する溜め音（だんだんピッチが上がる）
                 if (data.stateTicks % 5 === 0) {
                     try {
                         dim.playSound("random.fizz", boss.location, { volume: 1.4, pitch: 0.7 + data.stateTicks * 0.04 });
@@ -1758,30 +2046,46 @@ system.runInterval(() => {
                 }
             } else if (state === 16) {
                 if (data.stateTicks === 3) {
-                    executeSwellCloseBurst(boss);
+                    executeSwellCloseBurst(boss, isPhase2);
                 }
             } else if (state === 17) {
-                // 4面のマグマ砲口が装着された状態でエネルギーチャージ
-                updateLaserMuzzlesAndSweep(boss, data, data.lockedAttackYaw, false);
+                updateLaserMuzzlesAndSweep(boss, data, data.lockedAttackYaw, false, isPhase2);
             } else if (state === 18) {
-                // 本体の時計回り回転アニメーション（90°）と完全に同期して砲口＆火炎流が回転！
                 const progress = Math.min(1.0, data.stateTicks / 43);
                 const sweepYaw = data.lockedAttackYaw + progress * 90;
-                updateLaserMuzzlesAndSweep(boss, data, sweepYaw, true);
+                updateLaserMuzzlesAndSweep(boss, data, sweepYaw, true, isPhase2);
             } else if (state === 19) {
-                // 頭上に超巨大黒曜石を掲げて大きく後ろへ振りかぶる
-                updateOverheadBoulderProp(boss, data);
+                updateOverheadBoulderProp(boss, data, isPhase2);
             } else if (state === 20) {
-                if (data.stateTicks === 4) {
-                    throwArcingBoulder(boss, data, -20);
-                } else if (data.stateTicks >= 5 && data.stateTicks <= 11) {
-                    updateOverheadBoulderProp(boss, data);
-                } else if (data.stateTicks === 12) {
-                    throwArcingBoulder(boss, data, 20);
-                } else if (data.stateTicks >= 13 && data.stateTicks <= 19) {
-                    updateOverheadBoulderProp(boss, data);
-                } else if (data.stateTicks === 20) {
-                    throwArcingBoulder(boss, data, 0);
+                if (!isPhase2) {
+                    if (data.stateTicks === 4) {
+                        throwArcingBoulder(boss, data, -20, false);
+                    } else if (data.stateTicks >= 5 && data.stateTicks <= 11) {
+                        updateOverheadBoulderProp(boss, data, false);
+                    } else if (data.stateTicks === 12) {
+                        throwArcingBoulder(boss, data, 20, false);
+                    } else if (data.stateTicks >= 13 && data.stateTicks <= 19) {
+                        updateOverheadBoulderProp(boss, data, false);
+                    } else if (data.stateTicks === 20) {
+                        throwArcingBoulder(boss, data, 0, false);
+                    }
+                } else {
+                    // 後半：超巨大鬼火だるま弾を高速4連投擲！
+                    if (data.stateTicks === 3) {
+                        throwArcingBoulder(boss, data, -27, true);
+                    } else if (data.stateTicks >= 4 && data.stateTicks <= 8) {
+                        updateOverheadBoulderProp(boss, data, true);
+                    } else if (data.stateTicks === 9) {
+                        throwArcingBoulder(boss, data, 27, true);
+                    } else if (data.stateTicks >= 10 && data.stateTicks <= 14) {
+                        updateOverheadBoulderProp(boss, data, true);
+                    } else if (data.stateTicks === 15) {
+                        throwArcingBoulder(boss, data, -10, true);
+                    } else if (data.stateTicks >= 16 && data.stateTicks <= 20) {
+                        updateOverheadBoulderProp(boss, data, true);
+                    } else if (data.stateTicks === 21) {
+                        throwArcingBoulder(boss, data, 10, true);
+                    }
                 }
             } else if (state === 21) {
                 tickBarrierRitual(boss, data);
