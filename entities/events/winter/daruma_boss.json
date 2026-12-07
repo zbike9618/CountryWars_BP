@@ -1627,7 +1627,6 @@
         },
         "queue_command": {
           "command": [
-            "effect @s resistance 20 3 true",
             "playsound block.beacon.activate @a[r=60] ~ ~ ~ 2.0 0.7",
             "playsound block.bell.hit @a[r=60] ~ ~ ~ 2.0 0.55"
           ]
@@ -1644,11 +1643,6 @@
             "set_property": {
               "cw:action_state": 0,
               "cw:skill_ready": false
-            },
-            "queue_command": {
-              "command": [
-                "effect @s resistance 0 0 true"
-              ]
             }
           },
           {
@@ -1722,7 +1716,6 @@
         },
         "queue_command": {
           "command": [
-            "effect @s resistance 0 0 true",
             "playsound random.totem @a[r=60] ~ ~ ~ 1.4 0.85",
             "playsound random.glass @a[r=60] ~ ~ ~ 2.0 0.65",
             "playsound mob.irongolem.death @a[r=60] ~ ~ ~ 1.6 0.6",
