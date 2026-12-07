@@ -50,6 +50,9 @@ const PASSABLE_KEYWORDS = [
  *   ultCd: number,
  *   triggeredThresholds: Set<number>,
  *   coreIds: string[],
+ *   spawnedCoreCount: number,
+ *   brokenCoreCount: number,
+ *   ritualResolved: boolean,
  *   shieldPropIds: string[],
  *   muzzlePropIds: string[],
  *   heldBoulderId: string | null,
@@ -317,6 +320,17 @@ world.afterEvents.entityDie.subscribe((ev) => {
     if (!dead) return;
 
     if (dead.typeId === CORE_ID) {
+        for (const [bossId, data] of darumaStates.entries()) {
+            let belongs = data.coreIds.includes(dead.id);
+            if (!belongs) {
+                try {
+                    belongs = dead.hasTag(`ritual_boss_${bossId}`);
+                } catch { }
+            }
+            if (belongs && !data.ritualResolved) {
+                data.brokenCoreCount = (data.brokenCoreCount ?? 0) + 1;
+            }
+        }
         try {
             dead.dimension.spawnParticle("minecraft:large_explosion", dead.location);
             dead.dimension.playSound("random.glass", dead.location, { volume: 1.6, pitch: 0.8 });
@@ -388,8 +402,13 @@ projectileHit.subscribe("cw:daruma_boulder_shard", (proj, data) => {
 // ============================================================================
 
 function startBarrierRitual(boss, data) {
+    data.ritualResolved = true;
     cleanupEntityIds(data.coreIds);
     cleanupEntityIds(data.shieldPropIds);
+
+    data.spawnedCoreCount = 0;
+    data.brokenCoreCount = 0;
+    data.ritualResolved = false;
 
     const dim = boss.dimension;
     const loc = boss.location;
@@ -403,8 +422,10 @@ function startBarrierRitual(boss, data) {
 
         try {
             const core = dim.spawnEntity(CORE_ID, { x: cx, y: gy + 1.4, z: cz });
+            core.addTag(`ritual_boss_${boss.id}`);
             core.nameTag = "§e§l結界核 §c45/45";
             data.coreIds.push(core.id);
+            data.spawnedCoreCount++;
         } catch { }
 
         try {
@@ -421,6 +442,8 @@ function startBarrierRitual(boss, data) {
 }
 
 function tickBarrierRitual(boss, data) {
+    if (data.ritualResolved) return;
+
     const dim = boss.dimension;
     const loc = boss.location;
 
@@ -435,7 +458,9 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
-    if (aliveCores.length === 0) {
+    // 召喚した結界核が『すべて実際に撃破（entityDie）された時のみ』転倒ブレイクに移行する！
+    if (data.spawnedCoreCount > 0 && data.brokenCoreCount >= data.spawnedCoreCount) {
+        data.ritualResolved = true;
         cleanupEntityIds(data.coreIds);
         cleanupEntityIds(data.shieldPropIds);
         try {
@@ -444,7 +469,8 @@ function tickBarrierRitual(boss, data) {
         return;
     }
 
-    while (data.shieldPropIds.length > aliveCores.length) {
+    const remainingShieldCount = Math.max(0, data.spawnedCoreCount - data.brokenCoreCount);
+    while (data.shieldPropIds.length > remainingShieldCount) {
         const remId = data.shieldPropIds.pop();
         try {
             const e = world.getEntity(remId);
@@ -472,14 +498,34 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
+    const isPhase2 = (boss.getProperty("cw:phase") ?? 1) === 2;
+    const cycleIndex = Math.floor(Math.max(0, data.stateTicks - 1) / 64);
+    const cycleTick = Math.max(0, data.stateTicks - 1) % 64;
+    const coreAttackType = cycleIndex % 3;
+
     for (const c of aliveCores) {
         try {
-            c.setRotation({ x: 20, y: (globalTick * 8) % 360 });
-            if (data.stateTicks % 4 === 0) {
-                const cPos = c.location;
-                for (let s = 1; s <= 5; s++) {
-                    const t = s / 6;
-                    dim.spawnParticle("minecraft:end_rod", {
+            // 次のコア専用攻撃の種類に応じて結界核自体の動き・エフェクトも変化（視覚的な予備動作）
+            const fastSpin = data.stateTicks < 360 && cycleTick >= 8 && cycleTick < 24 && coreAttackType === 1;
+            const spinSpeed = fastSpin ? 32 : 8;
+            c.setRotation({ x: fastSpin ? 35 : 20, y: (globalTick * spinSpeed) % 360 });
+
+            const cPos = c.location;
+            if (data.stateTicks < 360 && cycleTick >= 8 && cycleTick < 24) {
+                if (coreAttackType === 1 && cycleTick % 2 === 0) {
+                    dim.spawnParticle("minecraft:crit_emitter", { x: cPos.x, y: cPos.y + 0.6, z: cPos.z });
+                } else if (coreAttackType === 0 && cycleTick % 3 === 0) {
+                    dim.spawnParticle("minecraft:lava_particle", { x: cPos.x, y: cPos.y + 0.8, z: cPos.z });
+                }
+            }
+
+            const beamInterval = (data.stateTicks < 360 && cycleTick >= 8 && cycleTick < 24 && coreAttackType === 2) ? 2 : 4;
+            if (data.stateTicks % beamInterval === 0) {
+                const useLavaBeam = data.stateTicks < 360 && cycleTick >= 8 && cycleTick < 24 && coreAttackType === 2;
+                const pId = useLavaBeam ? "minecraft:lava_particle" : "minecraft:end_rod";
+                for (let s = 1; s <= 6; s++) {
+                    const t = s / 7;
+                    dim.spawnParticle(pId, {
                         x: cPos.x + (loc.x - cPos.x) * t,
                         y: cPos.y + 0.6 + (loc.y + 5.2 - cPos.y) * t,
                         z: cPos.z + (loc.z - cPos.z) * t
@@ -489,6 +535,25 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
+    // 結界コア展開中だけの3種の専用防衛攻撃（3.2秒＝64tick周期のアニメーションに合わせて発動！）
+    if (data.stateTicks < 360 && aliveCores.length > 0) {
+        if (coreAttackType === 0 && cycleTick === 10) {
+            // 専用攻撃①（予備動作開始）：各生存コアの周囲＆コアに近づいたプレイヤー足元から守護竹槍の穂先が出現！
+            queueCoreGuardianBamboo(boss, aliveCores, isPhase2);
+        } else if (cycleTick === 24) {
+            if (coreAttackType === 0) {
+                // 専用攻撃①（本発動）：生存している各結界核から最寄りターゲットへ鬼火だるま弾を狙撃！
+                fireCoreGuardianFireballs(boss, aliveCores, isPhase2);
+            } else if (coreAttackType === 1) {
+                // 専用攻撃②：各結界核＆本体シールドが共鳴し、黄金大車輪刃を十字・放射状に一斉射出！
+                fireCoreResonanceChakrams(boss, aliveCores, isPhase2);
+            } else {
+                // 専用攻撃③：本体から各生存コアへ黒曜溶岩柱が直撃連鎖＋コア地帯を走るジャンプ回避衝撃波！
+                triggerCoreLinkMagmaSurge(boss, aliveCores, isPhase2);
+            }
+        }
+    }
+
     if (data.stateTicks >= 320 && data.stateTicks % 8 === 0) {
         try {
             dim.spawnParticle("minecraft:lava_particle", { x: loc.x, y: loc.y + 6.5, z: loc.z });
@@ -496,7 +561,9 @@ function tickBarrierRitual(boss, data) {
         } catch { }
     }
 
-    if (data.stateTicks === 396 && aliveCores.length > 0) {
+    // 時間切れ：コアが残っていた場合は転倒せず、大爆発を放ってそのまま通常戦闘（立位）へ戻る！
+    if (data.stateTicks >= 395) {
+        data.ritualResolved = true;
         const corePositions = aliveCores.map((c) => ({ x: c.location.x, z: c.location.z }));
         cleanupEntityIds(data.coreIds);
         cleanupEntityIds(data.shieldPropIds);
@@ -540,7 +607,212 @@ function tickBarrierRitual(boss, data) {
                 v.applyImpulse({ x: (vx / d) * 1.6, y: 0.8, z: (vz / d) * 1.6 });
             } catch { }
         }
+
+        try {
+            boss.triggerEvent("cw:barrier_timeout");
+        } catch { }
     }
+}
+
+// ============================================================================
+// 結界コア展開中（state == 21）の3種のコア防衛専用攻撃！
+// （壊したコアからは攻撃が出なくなるため、コアを1つ割るごとに目に見えて楽になる！）
+// ============================================================================
+
+function queueCoreGuardianBamboo(boss, aliveCores, isPhase2) {
+    const dim = boss.dimension;
+    const dimName = dim.id.replace("minecraft:", "");
+    const shared = new Set();
+    const dmg = isPhase2 ? BAMBOO_DAMAGE_P2 : BAMBOO_DAMAGE_P1;
+
+    try {
+        dim.playSound("block.bamboo.place", boss.location, { volume: 1.8, pitch: isPhase2 ? 0.52 : 0.65 });
+    } catch { }
+
+    // 各生存コアの周囲半径2.7mを守護する竹槍の陣（先に穂先がガタガタ震えるので離れて回避可能）
+    const cnt = isPhase2 ? 10 : 8;
+    for (const core of aliveCores) {
+        if (!core || !core.isValid) continue;
+        const cLoc = core.location;
+        for (let i = 0; i < cnt; i++) {
+            const ang = (Math.PI * 2 * i) / cnt;
+            const bx = cLoc.x + Math.cos(ang) * 2.7;
+            const bz = cLoc.z + Math.sin(ang) * 2.7;
+            queueBambooSpear(dimName, boss.id, bx, findGroundY(dim, bx, boss.location.y, bz), bz, 18, dmg, 1.35, shared, isPhase2);
+        }
+    }
+
+    // 遠距離からコアを狙っているプレイヤーの足元にも追撃の竹槍！
+    const targets = getAllRaidTargets(boss, 44);
+    for (const t of targets) {
+        const tLoc = t.location;
+        queueBambooSpear(dimName, boss.id, tLoc.x, findGroundY(dim, tLoc.x, tLoc.y, tLoc.z), tLoc.z, 20, dmg, 1.4, shared, isPhase2);
+    }
+}
+
+function fireCoreGuardianFireballs(boss, aliveCores, isPhase2) {
+    const dim = boss.dimension;
+    const targets = getAllRaidTargets(boss, 48);
+    if (targets.length === 0) return;
+
+    try {
+        dim.playSound("mob.blaze.shoot", boss.location, { volume: 1.9, pitch: 0.7 });
+        dim.playSound("block.bell.hit", boss.location, { volume: 1.7, pitch: 1.35 });
+    } catch { }
+
+    const offsets = isPhase2 ? [-18, 0, 18] : [0];
+    for (const core of aliveCores) {
+        if (!core || !core.isValid) continue;
+        const cPos = core.location;
+
+        // このコアに一番近いプレイヤーを狙撃
+        let nearest = targets[0];
+        let bestD = Infinity;
+        for (const t of targets) {
+            const d = Math.hypot(t.location.x - cPos.x, t.location.z - cPos.z);
+            if (d < bestD) {
+                bestD = d;
+                nearest = t;
+            }
+        }
+
+        const dy = (nearest.location.y + 0.9) - cPos.y;
+        const horiz = Math.max(1.0, Math.hypot(nearest.location.x - cPos.x, nearest.location.z - cPos.z));
+        const baseYaw = dirToYaw(nearest.location.x - cPos.x, nearest.location.z - cPos.z);
+
+        for (const off of offsets) {
+            const dir = yawToDir(baseYaw + off);
+            Shoot.fire(boss, {
+                type: "cw:projectile",
+                customId: "cw:daruma_barrage_orb",
+                tag: "daruma_fireball",
+                scale: isPhase2 ? 1.05 : 0.95,
+                spin: true,
+                speed: isPhase2 ? 1.05 : 0.92,
+                radius: 0.75,
+                maxLife: 46,
+                excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
+                startPos: {
+                    x: cPos.x + dir.x * 1.3,
+                    y: cPos.y + 0.2,
+                    z: cPos.z + dir.z * 1.3
+                },
+                direction: { x: dir.x, y: Math.max(-0.35, Math.min(0.25, dy / horiz)), z: dir.z },
+                onTick: (proj) => {
+                    try {
+                        proj.dimension.spawnParticle("minecraft:flame_particle", proj.location);
+                    } catch { }
+                }
+            });
+        }
+    }
+}
+
+function fireCoreResonanceChakrams(boss, aliveCores, isPhase2) {
+    const dim = boss.dimension;
+    const loc = boss.location;
+
+    try {
+        dim.playSound("mob.player.attack.sweep", loc, { volume: 2.0, pitch: 0.68 });
+        dim.playSound("random.anvil_land", loc, { volume: 1.3, pitch: 1.5 });
+    } catch { }
+
+    // 生存している各結界核から水平に黄金大車輪刃を放射！
+    const bladeCount = isPhase2 ? 6 : 4;
+    for (const core of aliveCores) {
+        if (!core || !core.isValid) continue;
+        const cPos = core.location;
+        const gy = findGroundY(dim, cPos.x, loc.y, cPos.z);
+
+        for (let b = 0; b < bladeCount; b++) {
+            const deg = (360 * b) / bladeCount + (isPhase2 ? 15 : 45);
+            const dir = yawToDir(deg);
+            Shoot.fire(boss, {
+                type: "cw:projectile",
+                customId: "cw:daruma_shuriken",
+                tag: "gold_shuriken",
+                scale: 1.15,
+                spin: true,
+                speed: isPhase2 ? 1.0 : 0.88,
+                radius: 0.8,
+                maxLife: 38,
+                excludeFamilies: ["daruma_boss", "daruma_core", "inanimate", "projectile"],
+                startPos: {
+                    x: cPos.x + dir.x * 1.3,
+                    y: gy + 1.1,
+                    z: cPos.z + dir.z * 1.3
+                },
+                direction: { x: dir.x, y: 0.0, z: dir.z },
+                onTick: (proj) => {
+                    try {
+                        proj.dimension.spawnParticle("minecraft:crit_emitter", proj.location);
+                    } catch { }
+                }
+            });
+        }
+    }
+
+    // だるま本体からもコア地帯を横切る大車輪リングを発射
+    fireRadialShurikenRing(boss, globalTick * 5, isPhase2 ? 14 : 10, 0.96, 1.2);
+}
+
+function triggerCoreLinkMagmaSurge(boss, aliveCores, isPhase2) {
+    const dim = boss.dimension;
+    const dimName = dim.id.replace("minecraft:", "");
+    const loc = boss.location;
+    const sharedFissureHits = new Set();
+
+    try {
+        dim.spawnParticle("minecraft:sonic_explosion", { x: loc.x, y: loc.y + 2.5, z: loc.z });
+        dim.playSound("random.explode", loc, { volume: 1.9, pitch: 0.58 });
+        dim.playSound("dig.stone", loc, { volume: 2.0, pitch: 0.48 });
+    } catch { }
+
+    // 本体から各生存コアを貫くライン＋コアから左右へ黒曜溶岩柱が噴き出す！
+    for (const core of aliveCores) {
+        if (!core || !core.isValid) continue;
+        const cPos = core.location;
+        const linkYaw = dirToYaw(cPos.x - loc.x, cPos.z - loc.z);
+
+        activeFissureLines.push({
+            dimName,
+            bossId: boss.id,
+            isPhase2: true, // 前半でも結界脈動時は見た目がわかりやすい黒曜溶岩柱を使用
+            originX: loc.x,
+            originY: loc.y,
+            originZ: loc.z,
+            yaw: linkYaw,
+            step: 1,
+            maxSteps: 12,
+            tickTimer: 0,
+            hitIds: sharedFissureHits
+        });
+
+        if (isPhase2) {
+            for (const sideDeg of [-90, 90]) {
+                activeFissureLines.push({
+                    dimName,
+                    bossId: boss.id,
+                    isPhase2: true,
+                    originX: cPos.x,
+                    originY: loc.y,
+                    originZ: cPos.z,
+                    yaw: linkYaw + sideDeg,
+                    step: -1,
+                    maxSteps: 4,
+                    tickTimer: 0,
+                    hitIds: sharedFissureHits
+                });
+            }
+        }
+    }
+
+    // コア地帯（16.5m付近）を通過するジャンプ回避可能な衝撃波リング
+    const ringHits = new Set();
+    pendingQuakeRings.push(
+        { dimName, bossId: boss.id, isPhase2, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: 6, innerR: 9.5, outerR: 16.0, visualR: 13.0, damage: QUAKE_RING_DAMAGE, hitIds: ringHits },
+        { dimName, bossId: boss.id, isPhase2, cx: loc.x, cy: loc.y, cz: loc.z, delayTicks: 13, innerR: 15.8, outerR: 23.0, visualR: 19.4, damage: QUAKE_RING_DAMAGE, hitIds: ringHits }
+    );
 }
 
 // ============================================================================
@@ -1868,6 +2140,9 @@ system.runInterval(() => {
                     ultCd: 0,
                     triggeredThresholds: new Set(),
                     coreIds: [],
+                    spawnedCoreCount: 0,
+                    brokenCoreCount: 0,
+                    ritualResolved: false,
                     shieldPropIds: [],
                     muzzlePropIds: [],
                     heldBoulderId: null,
@@ -1944,6 +2219,7 @@ system.runInterval(() => {
 
             if (state !== data.lastState) {
                 if (data.lastState === 21 && state !== 21) {
+                    data.ritualResolved = true;
                     cleanupEntityIds(data.coreIds);
                     cleanupEntityIds(data.shieldPropIds);
                 }
