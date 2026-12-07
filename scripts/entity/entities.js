@@ -3,3 +3,4 @@ import "./events/winter/boss_reindeer";
 import "./events/winter/zodiac_sheep";
 import "./events/winter/cookie_man";
 import "./events/winter/daruma_boss";
+import "./events/winter/winter";
