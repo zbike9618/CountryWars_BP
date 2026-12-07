@@ -4,12 +4,12 @@ import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 const BOSS_ID = "cw:zodiac_sheep";
 const DIMENSIONS = ["overworld", "nether", "the_end"];
 
-// --- 第1形態：トリッキーな魔法羊パラメータ（ディアより少し控えめな火力） ---
-const P1_HOMING_DAMAGE = 14;
-const P1_DECOY_BOMB_DAMAGE = 17;
-const P1_BLINK_BOLT_DAMAGE = 16;
-const P1_METEOR_DAMAGE = 19;
-const P1_REACTIVE_BLINK_COOLDOWN = 85; // 4.25秒
+// --- 第1形態：トリッキーな魔法羊パラメータ（高頻度・弾数強化版） ---
+const P1_HOMING_DAMAGE = 22;
+const P1_DECOY_BOMB_DAMAGE = 25;
+const P1_BLINK_BOLT_DAMAGE = 23;
+const P1_METEOR_DAMAGE = 27;
+const P1_REACTIVE_BLINK_COOLDOWN = 55; // 2.75秒
 
 // --- 第2形態：暴走マッチョ羊パラメータ（魔法ゼロ・純粋な暴力のみ） ---
 const P2_HOOK_DAMAGE = 13;
@@ -478,20 +478,22 @@ function spawnHomingStarOrb(boss, data, sideOffset, heightOffset) {
     try {
         const orb = dim.spawnEntity("cw:projectile", spawnPos);
         orb.addTag(`owner_${boss.id}`);
-        orb.setProperty("cw:scale", 0.35);
+        orb.addTag("gold_shuriken");
+        orb.setProperty("cw:tex_index", 14);
+        orb.setProperty("cw:scale", 0.42);
 
         dim.spawnParticle("minecraft:end_rod", spawnPos);
         dim.playSound("block.amethyst_block.chime", spawnPos, { volume: 1.4, pitch: 1.4 + Math.random() * 0.3 });
 
-        const speed = 0.62;
+        const speed = 0.76;
         activeHomingOrbs.push({
             proj: orb,
             bossId: boss.id,
             targetId: target?.id ?? null,
-            vx: data.dirX * speed + perpX * (sideOffset * 0.18),
+            vx: data.dirX * speed + perpX * (sideOffset * 0.22),
             vy: 0.08,
-            vz: data.dirZ * speed + perpZ * (sideOffset * 0.18),
-            ticksLeft: 55
+            vz: data.dirZ * speed + perpZ * (sideOffset * 0.22),
+            ticksLeft: 65
         });
     } catch { }
 }
@@ -539,7 +541,7 @@ function executeIllusionBlink(boss, data) {
     const dimName = dim.id.replace("minecraft:", "");
     const target = findBossTarget(boss);
 
-    // 元の位置に幻惑トラップ魔方陣を残す（0.9秒後に炸裂）
+    // 元の位置に幻惑トラップ魔方陣を残す（0.8秒後に炸裂）
     activeMagicCircles.push({
         kind: "decoy",
         dimName,
@@ -547,8 +549,8 @@ function executeIllusionBlink(boss, data) {
         x: oldLoc.x,
         y: oldLoc.y + 0.15,
         z: oldLoc.z,
-        radius: 2.6,
-        ticksLeft: 18,
+        radius: 3.2,
+        ticksLeft: 16,
         damage: P1_DECOY_BOMB_DAMAGE
     });
 
@@ -622,15 +624,17 @@ function fireBlinkFanBolts(boss, data) {
         boss.dimension.playSound("block.amethyst_block.chime", loc, { volume: 1.8, pitch: 1.35 });
     } catch { }
 
-    for (const angleOffset of [-18, 0, 18]) {
+    for (const angleOffset of [-30, -15, 0, 15, 30]) {
         const dir = yawToDir(data.yaw + angleOffset);
         Shoot.fire(boss, {
             type: "cw:projectile",
             customId: "cw:zodiac_sheep_blink_bolt",
-            scale: 0.3,
-            speed: 1.08,
-            radius: 0.55,
-            maxLife: 26,
+            tag: "blue_ice",
+            scale: 0.38,
+            spin: true,
+            speed: 1.18,
+            radius: 0.62,
+            maxLife: 28,
             excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             startPos: {
                 x: loc.x + dir.x * 1.1,
@@ -652,6 +656,39 @@ function fireBlinkFanBolts(boss, data) {
     }
 }
 
+function fireStarNovaRing(boss, count = 8) {
+    const loc = boss.location;
+    try {
+        boss.dimension.playSound("block.amethyst_block.chime", loc, { volume: 1.8, pitch: 1.15 });
+    } catch { }
+
+    for (let i = 0; i < count; i++) {
+        const dir = yawToDir((360 * i) / count);
+        Shoot.fire(boss, {
+            type: "cw:projectile",
+            customId: "cw:zodiac_sheep_blink_bolt",
+            tag: "blue_ice",
+            scale: 0.36,
+            spin: true,
+            speed: 0.95,
+            radius: 0.6,
+            maxLife: 26,
+            excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
+            startPos: {
+                x: loc.x + dir.x * 1.0,
+                y: loc.y + 0.9,
+                z: loc.z + dir.z * 1.0
+            },
+            direction: { x: dir.x, y: 0.0, z: dir.z },
+            onTick: (proj) => {
+                try {
+                    proj.dimension.spawnParticle("minecraft:end_rod", proj.location);
+                } catch { }
+            }
+        });
+    }
+}
+
 function summonStarfallMagicCircles(boss) {
     const dim = boss.dimension;
     const dimName = dim.id.replace("minecraft:", "");
@@ -662,10 +699,23 @@ function summonStarfallMagicCircles(boss) {
         { x: baseCenter.x, z: baseCenter.z }
     ];
 
+    // ターゲットの移動先予測にも魔方陣を先回り設置
+    if (target && target.isValid) {
+        try {
+            const v = target.getVelocity();
+            if (Math.hypot(v.x, v.z) > 0.06) {
+                spots.push({
+                    x: baseCenter.x + v.x * 12,
+                    z: baseCenter.z + v.z * 12
+                });
+            }
+        } catch { }
+    }
+
     const baseAngle = Math.random() * Math.PI * 2;
-    for (let i = 0; i < 2; i++) {
-        const ang = baseAngle + i * Math.PI + (Math.random() - 0.5) * 0.7;
-        const dist = 3.2 + Math.random() * 1.4;
+    for (let i = 0; i < 3; i++) {
+        const ang = baseAngle + (i * Math.PI * 2) / 3 + (Math.random() - 0.5) * 0.4;
+        const dist = 3.0 + Math.random() * 1.8;
         spots.push({
             x: baseCenter.x + Math.cos(ang) * dist,
             z: baseCenter.z + Math.sin(ang) * dist
@@ -681,8 +731,8 @@ function summonStarfallMagicCircles(boss) {
             x: s.x,
             y: gy + 0.1,
             z: s.z,
-            radius: 2.5,
-            ticksLeft: 20,
+            radius: 2.8,
+            ticksLeft: 18,
             damage: P1_METEOR_DAMAGE
         });
 
@@ -1388,7 +1438,8 @@ function tickHomingOrbs() {
             const dz = target.location.z - pos.z;
             const len = Math.hypot(dx, dy, dz) || 1;
 
-            const steer = 0.11;
+            const steer = 0.14;
+            const speed = 0.76;
             o.vx = o.vx * (1 - steer) + (dx / len) * speed * steer;
             o.vy = o.vy * (1 - steer) + (dy / len) * speed * steer;
             o.vz = o.vz * (1 - steer) + (dz / len) * speed * steer;
@@ -1463,7 +1514,7 @@ function tickHomingOrbs() {
         }
 
         try {
-            o.proj.teleport(nextPos);
+            o.proj.teleport(nextPos, { rotation: { x: 0, y: (o.ticksLeft * 28) % 360 } });
             dim.spawnParticle("minecraft:end_rod", nextPos);
             if (o.ticksLeft % 2 === 0) {
                 dim.spawnParticle("minecraft:villager_happy", nextPos);
@@ -1740,7 +1791,7 @@ world.afterEvents.entityHurt.subscribe((ev) => {
 
     const data = sheepStates.get(boss.id);
     if (!data || data.reactiveBlinkCd > 0) return;
-    if (Math.random() > 0.38) return;
+    if (Math.random() > 0.50) return;
 
     const dim = boss.dimension;
     const loc = boss.location;
@@ -1771,7 +1822,20 @@ world.afterEvents.entityHurt.subscribe((ev) => {
     if (!chosenDir) return;
 
     data.reactiveBlinkCd = P1_REACTIVE_BLINK_COOLDOWN;
+    // ステップ回避した元の足元にも幻惑トラップを残して近接ゴリ押しを牽制！
+    activeMagicCircles.push({
+        kind: "decoy",
+        dimName: dim.id.replace("minecraft:", ""),
+        bossId: boss.id,
+        x: loc.x,
+        y: loc.y + 0.15,
+        z: loc.z,
+        radius: 2.6,
+        ticksLeft: 16,
+        damage: P1_DECOY_BOMB_DAMAGE
+    });
     try {
+        spawnRingParticles(dim, loc.x, loc.y + 0.2, loc.z, 1.8, 12, "minecraft:end_rod");
         dim.spawnParticle("minecraft:end_rod", { x: loc.x, y: loc.y + 0.6, z: loc.z });
         dim.spawnParticle("minecraft:witch_spell_emitter", { x: loc.x, y: loc.y + 0.5, z: loc.z });
         dim.playSound("mob.shulker.teleport", loc, { volume: 1.0, pitch: 1.4 });
@@ -1955,30 +2019,37 @@ system.runInterval(() => {
                     }
                 }
             } else if (state === 1) {
-                // 第1形態・魔法1：追尾星弾4連射
+                // 第1形態・魔法1：追尾星弾6連射
                 if (target && target.isValid) {
                     aimTowardTarget(boss, data, target, 0.45);
                     boss.setRotation({ x: 0, y: data.yaw });
                 }
-                if (data.stateTicks === 6) spawnHomingStarOrb(boss, data, -0.65, 1.15);
-                else if (data.stateTicks === 10) spawnHomingStarOrb(boss, data, 0.65, 1.15);
-                else if (data.stateTicks === 14) spawnHomingStarOrb(boss, data, -0.45, 1.55);
-                else if (data.stateTicks === 18) spawnHomingStarOrb(boss, data, 0.45, 1.55);
+                if (data.stateTicks === 4) spawnHomingStarOrb(boss, data, -0.75, 1.1);
+                else if (data.stateTicks === 7) spawnHomingStarOrb(boss, data, 0.75, 1.1);
+                else if (data.stateTicks === 10) spawnHomingStarOrb(boss, data, -0.55, 1.45);
+                else if (data.stateTicks === 13) spawnHomingStarOrb(boss, data, 0.55, 1.45);
+                else if (data.stateTicks === 16) spawnHomingStarOrb(boss, data, -0.35, 1.75);
+                else if (data.stateTicks === 19) spawnHomingStarOrb(boss, data, 0.35, 1.75);
             } else if (state === 2) {
-                // 第1形態・魔法2：幻惑ブリンク＋魔弾3WAY
+                // 第1形態・魔法2：幻惑ブリンク＋魔弾5WAY＋追尾星弾2発
                 if (data.stateTicks === 5) {
                     executeIllusionBlink(boss, data);
                 } else if (data.stateTicks === 12) {
                     fireBlinkFanBolts(boss, data);
+                } else if (data.stateTicks === 18) {
+                    spawnHomingStarOrb(boss, data, -0.5, 1.3);
+                    spawnHomingStarOrb(boss, data, 0.5, 1.3);
                 }
             } else if (state === 3) {
-                // 第1形態・魔法3：星降りの魔方陣
+                // 第1形態・魔法3：星降りの魔方陣5連＋自衛8方向スターノヴァ
                 if (target && target.isValid && data.stateTicks < 8) {
                     aimTowardTarget(boss, data, target, 0.45);
                     boss.setRotation({ x: 0, y: data.yaw });
                 }
                 if (data.stateTicks === 8) {
                     summonStarfallMagicCircles(boss);
+                } else if (data.stateTicks === 18) {
+                    fireStarNovaRing(boss, 8);
                 }
             } else if (state === 4) {
                 // 筋肉覚醒変身モーション中の迫力演出（HPを常に満タン維持）

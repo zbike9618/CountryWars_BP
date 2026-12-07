@@ -53,8 +53,8 @@
           "height": 1.3
         },
         "minecraft:health": {
-          "max": 550,
-          "value": 550
+          "max": 680,
+          "value": 680
         },
         "minecraft:boss": {
           "name": "entity.cw:zodiac_sheep.name",
@@ -64,10 +64,10 @@
       },
       "cw:p1_normal": {
         "minecraft:movement": {
-          "value": 0.30
+          "value": 0.33
         },
         "minecraft:knockback_resistance": {
-          "value": 0.35
+          "value": 0.55
         },
         "minecraft:behavior.avoid_mob_type": {
           "priority": 3,
@@ -114,7 +114,7 @@
       "cw:p1_skill_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 3.0,
+          "time": 1.75,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
