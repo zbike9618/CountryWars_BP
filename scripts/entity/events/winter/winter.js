@@ -9,7 +9,8 @@ const WINTER_BOSSES = new Set([
 
 const WINTER_TARGETS = new Set([
     ...WINTER_BOSSES,
-    "cw:daruma_core"
+    "cw:daruma_core",
+    "cw:mini_cookie"
 ]);
 
 const ALLOWED_PROJECTILES = new Set([

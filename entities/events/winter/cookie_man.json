@@ -32,7 +32,7 @@
           "type": "int",
           "range": [
             0,
-            12
+            20
           ],
           "default": 0,
           "client_sync": true
@@ -42,15 +42,15 @@
     "component_groups": {
       "cw:state_normal": {
         "minecraft:movement": {
-          "value": 0.28
+          "value": 0.34
         },
         "minecraft:knockback_resistance": {
-          "value": 0.45
+          "value": 0.6
         },
         "minecraft:behavior.move_towards_target": {
           "priority": 3,
-          "within_radius": 34.0,
-          "speed_multiplier": 1.05
+          "within_radius": 36,
+          "speed_multiplier": 1.12
         },
         "minecraft:behavior.random_stroll": {
           "priority": 7,
@@ -67,15 +67,15 @@
       },
       "cw:state_phase2_normal": {
         "minecraft:movement": {
-          "value": 0.31
+          "value": 0.39
         },
         "minecraft:knockback_resistance": {
-          "value": 0.6
+          "value": 0.75
         },
         "minecraft:behavior.move_towards_target": {
           "priority": 3,
-          "within_radius": 34.0,
-          "speed_multiplier": 1.1
+          "within_radius": 36,
+          "speed_multiplier": 1.2
         },
         "minecraft:behavior.random_stroll": {
           "priority": 7,
@@ -93,7 +93,7 @@
       "cw:skill_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 3.2,
+          "time": 0.95,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -103,7 +103,7 @@
       "cw:skill_cooldown_p2": {
         "minecraft:timer": {
           "looping": false,
-          "time": 2.4,
+          "time": 0.55,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -112,7 +112,7 @@
       },
       "cw:throw_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
           "value": 0.9
@@ -128,7 +128,7 @@
       },
       "cw:throw_combo": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
           "value": 0.9
@@ -144,10 +144,10 @@
       },
       "cw:spin_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -160,14 +160,14 @@
       },
       "cw:spin_dash": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.90,
+          "time": 0.9,
           "time_down_event": {
             "event": "cw:finish_skill",
             "target": "self"
@@ -176,14 +176,14 @@
       },
       "cw:stomp_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.60,
+          "time": 0.6,
           "time_down_event": {
             "event": "cw:do_stomp_slam",
             "target": "self"
@@ -192,14 +192,14 @@
       },
       "cw:stomp_slam": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.80,
+          "time": 0.5,
           "time_down_event": {
             "event": "cw:finish_skill",
             "target": "self"
@@ -208,14 +208,14 @@
       },
       "cw:ult_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.00,
+          "time": 0.75,
           "time_down_event": {
             "event": "cw:do_ult_burst",
             "target": "self"
@@ -224,14 +224,14 @@
       },
       "cw:ult_burst": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.95,
+          "time": 0.75,
           "time_down_event": {
             "event": "cw:finish_skill",
             "target": "self"
@@ -240,10 +240,10 @@
       },
       "cw:hop_dodging": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -257,9 +257,137 @@
       "cw:dodge_post_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 0.6,
+          "time": 0.15,
           "time_down_event": {
             "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:boomerang_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.95
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.55,
+          "time_down_event": {
+            "event": "cw:do_boomerang_throw",
+            "target": "self"
+          }
+        }
+      },
+      "cw:boomerang_throw": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.95
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.65,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:wheel_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.5,
+          "time_down_event": {
+            "event": "cw:do_wheel_roll",
+            "target": "self"
+          }
+        }
+      },
+      "cw:wheel_roll": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.1,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:clone_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.5,
+          "time_down_event": {
+            "event": "cw:do_clone_summon",
+            "target": "self"
+          }
+        }
+      },
+      "cw:clone_summon": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.6,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:dropkick_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.5,
+          "time_down_event": {
+            "event": "cw:do_dropkick_strike",
+            "target": "self"
+          }
+        }
+      },
+      "cw:dropkick_strike": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.75,
+          "time_down_event": {
+            "event": "cw:finish_skill",
             "target": "self"
           }
         }
@@ -288,14 +416,14 @@
         "value": 1.65
       },
       "minecraft:health": {
-        "max": 480,
-        "value": 480
+        "max": 540,
+        "value": 540
       },
       "minecraft:knockback_resistance": {
-        "value": 0.45
+        "value": 0.6
       },
       "minecraft:movement": {
-        "value": 0.28
+        "value": 0.34
       },
       "minecraft:movement.basic": {},
       "minecraft:navigation.walk": {
@@ -326,6 +454,7 @@
       "minecraft:follow_range": {
         "value": 56
       },
+      "minecraft:fire_immune": {},
       "minecraft:damage_sensor": {
         "triggers": [
           {
@@ -363,7 +492,7 @@
                   "test": "actor_health",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 240
+                  "value": 270
                 }
               ]
             },
@@ -408,7 +537,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 11.0
+                  "value": 16
                 }
               ]
             },
@@ -450,7 +579,7 @@
                       "test": "actor_health",
                       "subject": "self",
                       "operator": ">",
-                      "value": 240
+                      "value": 270
                     }
                   ]
                 },
@@ -473,7 +602,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 5.5
+                  "value": 6.5
                 }
               ]
             },
@@ -515,7 +644,7 @@
                       "test": "actor_health",
                       "subject": "self",
                       "operator": ">",
-                      "value": 240
+                      "value": 270
                     }
                   ]
                 },
@@ -536,7 +665,7 @@
                       "test": "target_distance",
                       "subject": "self",
                       "operator": ">",
-                      "value": 11.0
+                      "value": 16
                     }
                   ]
                 },
@@ -544,13 +673,13 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": ">",
-                  "value": 5.5
+                  "value": 6.5
                 },
                 {
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 24.0
+                  "value": 32
                 }
               ]
             },
@@ -673,6 +802,8 @@
             "cw:state_phase2_normal",
             "cw:skill_cooldown",
             "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
             "cw:throw_windup",
             "cw:throw_combo",
             "cw:spin_windup",
@@ -681,8 +812,14 @@
             "cw:stomp_slam",
             "cw:ult_windup",
             "cw:ult_burst",
-            "cw:hop_dodging",
-            "cw:dodge_post_cooldown"
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
           ]
         },
         "add": {
@@ -741,28 +878,52 @@
       "cw:choose_close": {
         "randomize": [
           {
-            "weight": 40,
+            "weight": 22,
+            "trigger": "cw:start_dropkick"
+          },
+          {
+            "weight": 20,
+            "trigger": "cw:start_wheel"
+          },
+          {
+            "weight": 18,
             "trigger": "cw:start_stomp"
           },
           {
-            "weight": 35,
+            "weight": 16,
             "trigger": "cw:start_spin"
           },
           {
-            "weight": 25,
-            "trigger": "cw:start_throw"
+            "weight": 14,
+            "trigger": "cw:start_clone"
+          },
+          {
+            "weight": 10,
+            "trigger": "cw:start_boomerang"
           }
         ]
       },
       "cw:choose_ranged": {
         "randomize": [
           {
-            "weight": 55,
-            "trigger": "cw:start_throw"
+            "weight": 26,
+            "trigger": "cw:start_boomerang"
           },
           {
-            "weight": 45,
-            "trigger": "cw:start_spin"
+            "weight": 22,
+            "trigger": "cw:start_wheel"
+          },
+          {
+            "weight": 18,
+            "trigger": "cw:start_dropkick"
+          },
+          {
+            "weight": 18,
+            "trigger": "cw:start_clone"
+          },
+          {
+            "weight": 16,
+            "trigger": "cw:start_throw"
           }
         ]
       },
@@ -773,6 +934,8 @@
             "cw:state_phase2_normal",
             "cw:skill_cooldown",
             "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
             "cw:throw_combo",
             "cw:spin_windup",
             "cw:spin_dash",
@@ -780,8 +943,14 @@
             "cw:stomp_slam",
             "cw:ult_windup",
             "cw:ult_burst",
-            "cw:hop_dodging",
-            "cw:dodge_post_cooldown"
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
           ]
         },
         "add": {
@@ -822,6 +991,8 @@
             "cw:state_phase2_normal",
             "cw:skill_cooldown",
             "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
             "cw:throw_windup",
             "cw:throw_combo",
             "cw:spin_dash",
@@ -829,8 +1000,14 @@
             "cw:stomp_slam",
             "cw:ult_windup",
             "cw:ult_burst",
-            "cw:hop_dodging",
-            "cw:dodge_post_cooldown"
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
           ]
         },
         "add": {
@@ -876,6 +1053,8 @@
             "cw:state_phase2_normal",
             "cw:skill_cooldown",
             "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
             "cw:throw_windup",
             "cw:throw_combo",
             "cw:spin_windup",
@@ -883,8 +1062,14 @@
             "cw:stomp_slam",
             "cw:ult_windup",
             "cw:ult_burst",
-            "cw:hop_dodging",
-            "cw:dodge_post_cooldown"
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
           ]
         },
         "add": {
@@ -925,6 +1110,8 @@
             "cw:state_phase2_normal",
             "cw:skill_cooldown",
             "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
             "cw:throw_windup",
             "cw:throw_combo",
             "cw:spin_windup",
@@ -932,8 +1119,14 @@
             "cw:stomp_windup",
             "cw:stomp_slam",
             "cw:ult_burst",
-            "cw:hop_dodging",
-            "cw:dodge_post_cooldown"
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
           ]
         },
         "add": {
@@ -1051,7 +1244,15 @@
                 "cw:stomp_windup",
                 "cw:stomp_slam",
                 "cw:ult_windup",
-                "cw:ult_burst"
+                "cw:ult_burst",
+                "cw:boomerang_windup",
+                "cw:boomerang_throw",
+                "cw:wheel_windup",
+                "cw:wheel_roll",
+                "cw:clone_windup",
+                "cw:clone_summon",
+                "cw:dropkick_windup",
+                "cw:dropkick_strike"
               ]
             },
             "set_property": {
@@ -1088,8 +1289,235 @@
             }
           }
         ]
+      },
+      "cw:start_boomerang": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:boomerang_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 10
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.witch.laugh @a[r=28] ~ ~ ~ 1.0 1.7",
+            "particle minecraft:end_rod ~ ~2.6 ~"
+          ]
+        }
+      },
+      "cw:do_boomerang_throw": {
+        "remove": {
+          "component_groups": [
+            "cw:boomerang_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:boomerang_throw"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 11
+        }
+      },
+      "cw:start_wheel": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:wheel_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 12
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.witch.celebrate @a[r=28] ~ ~ ~ 1.1 1.7",
+            "particle minecraft:crit_emitter ~ ~1.2 ~"
+          ]
+        }
+      },
+      "cw:do_wheel_roll": {
+        "remove": {
+          "component_groups": [
+            "cw:wheel_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:wheel_roll"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 13
+        }
+      },
+      "cw:start_clone": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_summon",
+            "cw:dropkick_windup",
+            "cw:dropkick_strike"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:clone_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 14
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.evocation_illager.prepare_summon @a[r=28] ~ ~ ~ 0.9 1.6",
+            "particle minecraft:witch_spell_emitter ~ ~1.2 ~"
+          ]
+        }
+      },
+      "cw:do_clone_summon": {
+        "remove": {
+          "component_groups": [
+            "cw:clone_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:clone_summon"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 15
+        }
+      },
+      "cw:start_dropkick": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:hop_dodging",
+            "cw:dodge_post_cooldown",
+            "cw:throw_windup",
+            "cw:throw_combo",
+            "cw:spin_windup",
+            "cw:spin_dash",
+            "cw:stomp_windup",
+            "cw:stomp_slam",
+            "cw:ult_windup",
+            "cw:ult_burst",
+            "cw:boomerang_windup",
+            "cw:boomerang_throw",
+            "cw:wheel_windup",
+            "cw:wheel_roll",
+            "cw:clone_windup",
+            "cw:clone_summon",
+            "cw:dropkick_strike"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:dropkick_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 16
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.slime.jump @a[r=28] ~ ~ ~ 1.3 1.5",
+            "playsound mob.witch.laugh @a[r=28] ~ ~ ~ 1.0 1.8"
+          ]
+        }
+      },
+      "cw:do_dropkick_strike": {
+        "remove": {
+          "component_groups": [
+            "cw:dropkick_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:dropkick_strike"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 17
+        }
       }
     }
   }
 }
-
