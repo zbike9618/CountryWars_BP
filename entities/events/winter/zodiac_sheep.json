@@ -95,8 +95,8 @@
         },
         "minecraft:behavior.move_towards_target": {
           "priority": 4,
-          "within_radius": 34.0,
-          "speed_multiplier": 1.0
+          "within_radius": 34,
+          "speed_multiplier": 1
         },
         "minecraft:behavior.random_stroll": {
           "priority": 7,
@@ -123,14 +123,14 @@
       },
       "cw:p1_casting_homing": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
           "value": 0.9
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.20,
+          "time": 1.2,
           "time_down_event": {
             "event": "cw:finish_p1_skill",
             "target": "self"
@@ -139,14 +139,14 @@
       },
       "cw:p1_casting_blink": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.10,
+          "time": 1.1,
           "time_down_event": {
             "event": "cw:finish_p1_skill",
             "target": "self"
@@ -155,7 +155,7 @@
       },
       "cw:p1_casting_meteor": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
           "value": 0.9
@@ -189,14 +189,14 @@
       },
       "cw:p2_transforming": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 2.40,
+          "time": 2.4,
           "time_down_event": {
             "event": "cw:finish_p2_transform",
             "target": "self"
@@ -212,7 +212,7 @@
         },
         "minecraft:behavior.move_towards_target": {
           "priority": 3,
-          "within_radius": 36.0,
+          "within_radius": 36,
           "speed_multiplier": 1.05
         },
         "minecraft:behavior.random_stroll": {
@@ -240,10 +240,10 @@
       },
       "cw:p2_rush_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -256,14 +256,14 @@
       },
       "cw:p2_rush_combo": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.00,
+          "time": 1,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -272,10 +272,10 @@
       },
       "cw:p2_rock_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -288,10 +288,10 @@
       },
       "cw:p2_rock_throw": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -304,14 +304,14 @@
       },
       "cw:p2_lariat_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.70,
+          "time": 0.7,
           "time_down_event": {
             "event": "cw:p2_do_lariat_charge",
             "target": "self"
@@ -320,10 +320,10 @@
       },
       "cw:p2_lariat_charge": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -336,14 +336,14 @@
       },
       "cw:p2_bodypress_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.20,
+          "time": 1.2,
           "time_down_event": {
             "event": "cw:p2_do_bodypress_slam",
             "target": "self"
@@ -352,10 +352,10 @@
       },
       "cw:p2_bodypress_slam": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -368,14 +368,14 @@
       },
       "cw:p2_clap_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.70,
+          "time": 0.7,
           "time_down_event": {
             "event": "cw:p2_do_clap_smash",
             "target": "self"
@@ -384,10 +384,10 @@
       },
       "cw:p2_clap_smash": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -400,14 +400,14 @@
       },
       "cw:p2_fissure_windup": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.80,
+          "time": 0.8,
           "time_down_event": {
             "event": "cw:p2_do_fissure_slam",
             "target": "self"
@@ -416,10 +416,10 @@
       },
       "cw:p2_fissure_slam": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -432,14 +432,14 @@
       },
       "cw:p2_grab_lunge": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.60,
+          "time": 0.6,
           "time_down_event": {
             "event": "cw:p2_after_grab_lunge",
             "target": "self"
@@ -448,10 +448,10 @@
       },
       "cw:p2_grab_slam": {
         "minecraft:movement": {
-          "value": 0.0
+          "value": 0
         },
         "minecraft:knockback_resistance": {
-          "value": 1.0
+          "value": 1
         },
         "minecraft:timer": {
           "looping": false,
@@ -597,7 +597,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 7.0
+                  "value": 7
                 }
               ]
             },
@@ -637,13 +637,13 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": ">",
-                  "value": 7.0
+                  "value": 7
                 },
                 {
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 26.0
+                  "value": 26
                 }
               ]
             },
@@ -688,7 +688,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 14.0
+                  "value": 14
                 }
               ]
             },
@@ -780,7 +780,7 @@
                       "test": "target_distance",
                       "subject": "self",
                       "operator": ">",
-                      "value": 14.0
+                      "value": 14
                     }
                   ]
                 },
@@ -794,7 +794,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 26.0
+                  "value": 26
                 }
               ]
             },
@@ -859,6 +859,12 @@
                   "subject": "other",
                   "operator": "==",
                   "value": "daruma_boss"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "black_santa"
                 }
               ]
             },
@@ -1690,4 +1696,3 @@
     }
   }
 }
-

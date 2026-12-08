@@ -1,0 +1,1473 @@
+{
+  "format_version": "1.26.50",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "cw:black_santa",
+      "is_summonable": true,
+      "is_spawnable": true,
+      "spawn_category": "monster",
+      "properties": {
+        "cw:initialized": {
+          "type": "bool",
+          "default": false
+        },
+        "cw:phase": {
+          "type": "int",
+          "range": [
+            1,
+            2
+          ],
+          "default": 1,
+          "client_sync": true
+        },
+        "cw:skill_ready": {
+          "type": "bool",
+          "default": true
+        },
+        "cw:ult_ready": {
+          "type": "bool",
+          "default": true
+        },
+        "cw:sack_caught": {
+          "type": "bool",
+          "default": false
+        },
+        "cw:action_state": {
+          "type": "int",
+          "range": [
+            0,
+            20
+          ],
+          "default": 0,
+          "client_sync": true
+        }
+      }
+    },
+    "component_groups": {
+      "cw:state_normal": {
+        "minecraft:movement": {
+          "value": 0.3
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.7
+        },
+        "minecraft:behavior.move_towards_target": {
+          "priority": 3,
+          "within_radius": 38,
+          "speed_multiplier": 1.08
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 7,
+          "speed_multiplier": 0.85
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 8,
+          "look_distance": 16,
+          "probability": 0.85
+        },
+        "minecraft:behavior.random_look_around": {
+          "priority": 9
+        }
+      },
+      "cw:state_phase2_normal": {
+        "minecraft:movement": {
+          "value": 0.35
+        },
+        "minecraft:knockback_resistance": {
+          "value": 0.85
+        },
+        "minecraft:behavior.move_towards_target": {
+          "priority": 3,
+          "within_radius": 40,
+          "speed_multiplier": 1.16
+        },
+        "minecraft:behavior.random_stroll": {
+          "priority": 7,
+          "speed_multiplier": 0.95
+        },
+        "minecraft:behavior.look_at_player": {
+          "priority": 8,
+          "look_distance": 18,
+          "probability": 0.9
+        },
+        "minecraft:behavior.random_look_around": {
+          "priority": 9
+        }
+      },
+      "cw:skill_cooldown": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.85,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:skill_cooldown_p2": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.45,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:dodge_post_cooldown": {
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.2,
+          "time_down_event": {
+            "event": "cw:on_skill_ready",
+            "target": "self"
+          }
+        }
+      },
+      "cw:sack_open": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.75,
+          "time_down_event": {
+            "event": "cw:do_sack_suction",
+            "target": "self"
+          }
+        }
+      },
+      "cw:sack_suction": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.35,
+          "time_down_event": {
+            "event": "cw:after_sack_suction",
+            "target": "self"
+          }
+        }
+      },
+      "cw:sack_slam": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.95,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:coal_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.5,
+          "time_down_event": {
+            "event": "cw:do_coal_throw",
+            "target": "self"
+          }
+        }
+      },
+      "cw:coal_throw": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.85,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:present_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.55,
+          "time_down_event": {
+            "event": "cw:do_present_toss",
+            "target": "self"
+          }
+        }
+      },
+      "cw:present_toss": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.7,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:hook_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.6,
+          "time_down_event": {
+            "event": "cw:do_hook_slash",
+            "target": "self"
+          }
+        }
+      },
+      "cw:hook_slash": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.55,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:chimney_jump": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.7,
+          "time_down_event": {
+            "event": "cw:do_chimney_drop",
+            "target": "self"
+          }
+        }
+      },
+      "cw:chimney_drop": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.75,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:bell_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.55,
+          "time_down_event": {
+            "event": "cw:do_bell_toll",
+            "target": "self"
+          }
+        }
+      },
+      "cw:bell_toll": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.85,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:sleigh_windup": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.85,
+          "time_down_event": {
+            "event": "cw:do_sleigh_charge",
+            "target": "self"
+          }
+        }
+      },
+      "cw:sleigh_charge": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 1.65,
+          "time_down_event": {
+            "event": "cw:finish_skill",
+            "target": "self"
+          }
+        }
+      },
+      "cw:soot_stepping": {
+        "minecraft:movement": {
+          "value": 0
+        },
+        "minecraft:knockback_resistance": {
+          "value": 1
+        },
+        "minecraft:timer": {
+          "looping": false,
+          "time": 0.4,
+          "time_down_event": {
+            "event": "cw:finish_dodge",
+            "target": "self"
+          }
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "winter",
+          "black_santa",
+          "boss",
+          "monster",
+          "mob"
+        ]
+      },
+      "minecraft:boss": {
+        "name": "entity.cw:black_santa.name",
+        "hud_range": 52,
+        "should_darken_sky": true
+      },
+      "minecraft:collision_box": {
+        "width": 0.95,
+        "height": 2.4
+      },
+      "minecraft:scale": {
+        "value": 1.25
+      },
+      "minecraft:health": {
+        "max": 1100,
+        "value": 1100
+      },
+      "minecraft:knockback_resistance": {
+        "value": 0.7
+      },
+      "minecraft:movement": {
+        "value": 0.3
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:navigation.walk": {
+        "can_walk": true,
+        "can_jump": true,
+        "can_path_over_water": true,
+        "avoid_water": true,
+        "avoid_damage_blocks": true
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.5625,
+        "controlled_value": 1.5625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:jump.static": {
+        "jump_power": 0.52
+      },
+      "minecraft:can_climb": {},
+      "minecraft:physics": {},
+      "minecraft:pushable_by_entity": {},
+      "minecraft:pushable_by_block": {},
+      "minecraft:breathable": {
+        "breathes_air": true,
+        "breathes_water": false,
+        "suffocate_time": 0,
+        "total_supply": 15
+      },
+      "minecraft:follow_range": {
+        "value": 64
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:environment_sensor": {
+        "triggers": [
+          {
+            "filters": {
+              "test": "bool_property",
+              "domain": "cw:initialized",
+              "value": false
+            },
+            "event": "minecraft:entity_spawned"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 1
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "actor_health",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 550
+                }
+              ]
+            },
+            "event": "cw:enter_phase2"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:phase",
+                  "operator": "==",
+                  "value": 2
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:ult_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 24
+                }
+              ]
+            },
+            "event": "cw:start_sleigh"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 2
+                    },
+                    {
+                      "test": "actor_health",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 550
+                    }
+                  ]
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 1
+                    },
+                    {
+                      "test": "bool_property",
+                      "domain": "cw:ult_ready",
+                      "value": false
+                    }
+                  ]
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 8
+                }
+              ]
+            },
+            "event": "cw:choose_close"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "int_property",
+                  "domain": "cw:action_state",
+                  "operator": "==",
+                  "value": 0
+                },
+                {
+                  "test": "bool_property",
+                  "domain": "cw:skill_ready",
+                  "value": true
+                },
+                {
+                  "test": "has_target",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "test": "on_ground",
+                  "subject": "self",
+                  "value": true
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 2
+                    },
+                    {
+                      "test": "actor_health",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 550
+                    }
+                  ]
+                },
+                {
+                  "any_of": [
+                    {
+                      "test": "int_property",
+                      "domain": "cw:phase",
+                      "operator": "==",
+                      "value": 1
+                    },
+                    {
+                      "test": "bool_property",
+                      "domain": "cw:ult_ready",
+                      "value": false
+                    },
+                    {
+                      "test": "target_distance",
+                      "subject": "self",
+                      "operator": ">",
+                      "value": 24
+                    }
+                  ]
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": ">",
+                  "value": 8
+                },
+                {
+                  "test": "target_distance",
+                  "subject": "self",
+                  "operator": "<=",
+                  "value": 36
+                }
+              ]
+            },
+            "event": "cw:choose_ranged"
+          }
+        ]
+      },
+      "minecraft:is_hidden_when_invisible": {},
+      "minecraft:nameable": {},
+      "minecraft:persistent": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:experience_reward": {
+        "on_death": "query.last_hit_by_player ? 320 : 0"
+      },
+      "minecraft:loot": {
+        "table": "loot_tables/entity/events/winter/black_santa.json"
+      },
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": [
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "!=",
+              "value": "black_santa"
+            },
+            "max_dist": 64
+          }
+        ]
+      },
+      "minecraft:behavior.nearest_attackable_target": {
+        "priority": 2,
+        "must_see": false,
+        "within_radius": 42,
+        "reselect_targets": true,
+        "entity_types": [
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "dear"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "zodiac_sheep"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "cookie_man"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "daruma_boss"
+                }
+              ]
+            },
+            "max_dist": 42
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "black_santa"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "!=",
+                  "value": "inanimate"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "player"
+                }
+              ]
+            },
+            "max_dist": 38
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "irongolem"
+            },
+            "max_dist": 34
+          }
+        ]
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "remove": {
+          "component_groups": [
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:state_normal"
+          ]
+        },
+        "set_property": {
+          "cw:initialized": true,
+          "cw:phase": 1,
+          "cw:skill_ready": true,
+          "cw:ult_ready": true,
+          "cw:sack_caught": false,
+          "cw:action_state": 0
+        }
+      },
+      "cw:on_skill_ready": {
+        "remove": {
+          "component_groups": [
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": true
+        }
+      },
+      "cw:enter_phase2": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:skill_cooldown"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:state_phase2_normal"
+          ]
+        },
+        "set_property": {
+          "cw:phase": 2,
+          "cw:skill_ready": true,
+          "cw:ult_ready": true,
+          "cw:action_state": 0
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.wither.spawn @a[r=40] ~ ~ ~ 0.65 0.75",
+            "playsound block.bell.hit @a[r=40] ~ ~ ~ 2.0 0.55",
+            "particle minecraft:huge_explosion_emitter ~ ~1.8 ~",
+            "camerashake add @a[r=24] 0.45 0.9 rotational"
+          ]
+        }
+      },
+      "cw:choose_close": {
+        "randomize": [
+          {
+            "weight": 28,
+            "trigger": "cw:start_sack"
+          },
+          {
+            "weight": 20,
+            "trigger": "cw:start_present"
+          },
+          {
+            "weight": 18,
+            "trigger": "cw:start_chimney"
+          },
+          {
+            "weight": 18,
+            "trigger": "cw:start_hook"
+          },
+          {
+            "weight": 16,
+            "trigger": "cw:start_bell"
+          }
+        ]
+      },
+      "cw:choose_ranged": {
+        "randomize": [
+          {
+            "weight": 26,
+            "trigger": "cw:start_coal"
+          },
+          {
+            "weight": 22,
+            "trigger": "cw:start_hook"
+          },
+          {
+            "weight": 18,
+            "trigger": "cw:start_sack"
+          },
+          {
+            "weight": 18,
+            "trigger": "cw:start_chimney"
+          },
+          {
+            "weight": 16,
+            "trigger": "cw:start_bell"
+          }
+        ]
+      },
+      "cw:after_sack_suction": {
+        "sequence": [
+          {
+            "filters": {
+              "test": "bool_property",
+              "domain": "cw:sack_caught",
+              "value": true
+            },
+            "remove": {
+              "component_groups": [
+                "cw:sack_suction"
+              ]
+            },
+            "add": {
+              "component_groups": [
+                "cw:sack_slam"
+              ]
+            },
+            "set_property": {
+              "cw:action_state": 3
+            }
+          },
+          {
+            "filters": {
+              "test": "bool_property",
+              "domain": "cw:sack_caught",
+              "value": false
+            },
+            "trigger": "cw:finish_skill"
+          }
+        ]
+      },
+      "cw:start_soot_step": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:soot_stepping"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 16
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.endermen.portal @a[r=28] ~ ~ ~ 0.9 0.7",
+            "particle minecraft:basic_smoke_particle ~ ~1.0 ~"
+          ]
+        }
+      },
+      "cw:finish_dodge": {
+        "sequence": [
+          {
+            "remove": {
+              "component_groups": [
+                "cw:soot_stepping"
+              ]
+            },
+            "set_property": {
+              "cw:action_state": 0,
+              "cw:skill_ready": false
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 1
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_normal",
+                "cw:dodge_post_cooldown"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 2
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_phase2_normal",
+                "cw:dodge_post_cooldown"
+              ]
+            }
+          }
+        ]
+      },
+      "cw:finish_skill": {
+        "sequence": [
+          {
+            "remove": {
+              "component_groups": [
+                "cw:sack_open",
+                "cw:sack_suction",
+                "cw:sack_slam",
+                "cw:coal_windup",
+                "cw:coal_throw",
+                "cw:present_windup",
+                "cw:present_toss",
+                "cw:hook_windup",
+                "cw:hook_slash",
+                "cw:chimney_jump",
+                "cw:chimney_drop",
+                "cw:bell_windup",
+                "cw:bell_toll",
+                "cw:sleigh_windup",
+                "cw:sleigh_charge",
+                "cw:soot_stepping"
+              ]
+            },
+            "set_property": {
+              "cw:action_state": 0,
+              "cw:sack_caught": false,
+              "cw:skill_ready": false
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 1
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_normal",
+                "cw:skill_cooldown"
+              ]
+            }
+          },
+          {
+            "filters": {
+              "test": "int_property",
+              "domain": "cw:phase",
+              "operator": "==",
+              "value": 2
+            },
+            "add": {
+              "component_groups": [
+                "cw:state_phase2_normal",
+                "cw:skill_cooldown_p2"
+              ]
+            }
+          }
+        ]
+      },
+      "cw:start_sack": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:sack_open"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 1,
+          "cw:sack_caught": false
+        },
+        "queue_command": {
+          "command": [
+            "playsound block.bell.hit @a[r=36] ~ ~ ~ 1.8 0.6",
+            "playsound mob.evocation_illager.prepare_attack @a[r=36] ~ ~ ~ 1.4 0.65"
+          ]
+        }
+      },
+      "cw:do_sack_suction": {
+        "remove": {
+          "component_groups": [
+            "cw:sack_open"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:sack_suction"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 2
+        }
+      },
+      "cw:start_coal": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:coal_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 4
+        },
+        "queue_command": {
+          "command": [
+            "playsound random.fizz @a[r=32] ~ ~ ~ 1.3 0.8"
+          ]
+        }
+      },
+      "cw:do_coal_throw": {
+        "remove": {
+          "component_groups": [
+            "cw:coal_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:coal_throw"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 5
+        }
+      },
+      "cw:start_present": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:present_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 6
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.witch.laugh @a[r=32] ~ ~ ~ 1.2 0.7"
+          ]
+        }
+      },
+      "cw:do_present_toss": {
+        "remove": {
+          "component_groups": [
+            "cw:present_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:present_toss"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 7
+        }
+      },
+      "cw:start_hook": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:hook_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 8
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.vindicator.celebrate @a[r=32] ~ ~ ~ 1.2 0.65"
+          ]
+        }
+      },
+      "cw:do_hook_slash": {
+        "remove": {
+          "component_groups": [
+            "cw:hook_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:hook_slash"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 9
+        }
+      },
+      "cw:start_chimney": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:chimney_jump"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 10
+        },
+        "queue_command": {
+          "command": [
+            "playsound mob.enderdragon.flap @a[r=36] ~ ~ ~ 1.4 0.8"
+          ]
+        }
+      },
+      "cw:do_chimney_drop": {
+        "remove": {
+          "component_groups": [
+            "cw:chimney_jump"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:chimney_drop"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 11
+        }
+      },
+      "cw:start_bell": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_toll",
+            "cw:sleigh_windup",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:bell_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 12
+        },
+        "queue_command": {
+          "command": [
+            "playsound block.bell.hit @a[r=40] ~ ~ ~ 2.0 0.75"
+          ]
+        }
+      },
+      "cw:do_bell_toll": {
+        "remove": {
+          "component_groups": [
+            "cw:bell_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:bell_toll"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 13
+        }
+      },
+      "cw:start_sleigh": {
+        "remove": {
+          "component_groups": [
+            "cw:state_normal",
+            "cw:state_phase2_normal",
+            "cw:skill_cooldown",
+            "cw:skill_cooldown_p2",
+            "cw:dodge_post_cooldown",
+            "cw:sack_open",
+            "cw:sack_suction",
+            "cw:sack_slam",
+            "cw:coal_windup",
+            "cw:coal_throw",
+            "cw:present_windup",
+            "cw:present_toss",
+            "cw:hook_windup",
+            "cw:hook_slash",
+            "cw:chimney_jump",
+            "cw:chimney_drop",
+            "cw:bell_windup",
+            "cw:bell_toll",
+            "cw:sleigh_charge",
+            "cw:soot_stepping"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:sleigh_windup"
+          ]
+        },
+        "set_property": {
+          "cw:skill_ready": false,
+          "cw:action_state": 14,
+          "cw:phase": 2,
+          "cw:ult_ready": false
+        },
+        "queue_command": {
+          "command": [
+            "playsound block.bell.hit @a[r=42] ~ ~ ~ 2.0 0.55",
+            "playsound mob.ravager.roar @a[r=42] ~ ~ ~ 1.5 0.7"
+          ]
+        }
+      },
+      "cw:do_sleigh_charge": {
+        "remove": {
+          "component_groups": [
+            "cw:sleigh_windup"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:sleigh_charge"
+          ]
+        },
+        "set_property": {
+          "cw:action_state": 15
+        }
+      }
+    }
+  }
+}

@@ -226,6 +226,7 @@ function getAllRaidTargets(boss, maxDistance = 48) {
                 ent.typeId === "cw:dear" ||
                 ent.typeId === "cw:zodiac_sheep" ||
                 ent.typeId === "cw:cookie_man" ||
+                ent.typeId === "cw:black_santa" ||
                 ent.typeId === "minecraft:iron_golem"
             ) {
                 result.push(ent);

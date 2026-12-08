@@ -744,6 +744,12 @@
                   "subject": "other",
                   "operator": "==",
                   "value": "daruma_boss"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "black_santa"
                 }
               ]
             },

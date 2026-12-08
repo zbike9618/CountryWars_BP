@@ -23,7 +23,10 @@ export const projectileConfig = {
         gold_shuriken: 14,
         magma_pillar: 15,
         cookie_disc: 16,
-        astral_crystal: 17
+        astral_crystal: 17,
+        cursed_coal: 18,
+        black_present: 19,
+        candy_hook: 20
     },
 
     /**

@@ -11,7 +11,7 @@
           "type": "int",
           "range": [
             0,
-            17
+            20
           ],
           "default": 0,
           "client_sync": true
@@ -375,6 +375,60 @@
               ]
             },
             "event": "cw:tex_astral_crystal"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "cursed_coal"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 18
+                }
+              ]
+            },
+            "event": "cw:tex_cursed_coal"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "black_present"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 19
+                }
+              ]
+            },
+            "event": "cw:tex_black_present"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "candy_hook"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 20
+                }
+              ]
+            },
+            "event": "cw:tex_candy_hook"
           }
         ]
       }
@@ -468,6 +522,21 @@
       "cw:tex_astral_crystal": {
         "set_property": {
           "cw:tex_index": 17
+        }
+      },
+      "cw:tex_cursed_coal": {
+        "set_property": {
+          "cw:tex_index": 18
+        }
+      },
+      "cw:tex_black_present": {
+        "set_property": {
+          "cw:tex_index": 19
+        }
+      },
+      "cw:tex_candy_hook": {
+        "set_property": {
+          "cw:tex_index": 20
         }
       }
     }
