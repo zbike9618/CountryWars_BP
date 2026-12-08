@@ -11,7 +11,7 @@
           "type": "int",
           "range": [
             0,
-            15
+            17
           ],
           "default": 0,
           "client_sync": true
@@ -339,6 +339,42 @@
               ]
             },
             "event": "cw:tex_magma_pillar"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "cookie_disc"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 16
+                }
+              ]
+            },
+            "event": "cw:tex_cookie_disc"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "astral_crystal"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 17
+                }
+              ]
+            },
+            "event": "cw:tex_astral_crystal"
           }
         ]
       }
@@ -422,6 +458,16 @@
       "cw:tex_magma_pillar": {
         "set_property": {
           "cw:tex_index": 15
+        }
+      },
+      "cw:tex_cookie_disc": {
+        "set_property": {
+          "cw:tex_index": 16
+        }
+      },
+      "cw:tex_astral_crystal": {
+        "set_property": {
+          "cw:tex_index": 17
         }
       }
     }

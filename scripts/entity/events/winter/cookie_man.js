@@ -402,8 +402,8 @@ function fireCookieShurikenFan(boss, data, spreadAngles, isPhase2) {
         Shoot.fire(boss, {
             type: "cw:projectile",
             customId: isPhase2 ? "cw:cookie_shuriken_p2" : "cw:cookie_shuriken_p1",
-            tag: "gold_shuriken",
-            scale: isPhase2 ? 0.78 : 0.68,
+            tag: "cookie_disc",
+            scale: isPhase2 ? 0.85 : 0.75,
             spin: true,
             speed: isPhase2 ? 1.36 : 1.22,
             radius: 0.65,
@@ -435,8 +435,8 @@ function fireRadialCookieRing(boss, baseAngleDeg, count, isPhase2, speed = 1.0) 
         Shoot.fire(boss, {
             type: "cw:projectile",
             customId: isPhase2 ? "cw:cookie_ult_chunk" : "cw:cookie_shuriken_p1",
-            tag: "gold_shuriken",
-            scale: 0.72,
+            tag: "cookie_disc",
+            scale: 0.78,
             spin: true,
             speed,
             radius: 0.68,
@@ -623,9 +623,9 @@ function updateHeldGiantStar(boss, data) {
         try {
             const star = dim.spawnEntity("cw:projectile", holdPos);
             star.addTag(`owner_${boss.id}`);
-            star.addTag("gold_shuriken");
-            star.setProperty("cw:tex_index", 14);
-            star.setProperty("cw:scale", 1.45);
+            star.addTag("cookie_disc");
+            star.setProperty("cw:tex_index", 16);
+            star.setProperty("cw:scale", 1.55);
             data.heldStarId = star.id;
         } catch { }
         return;
@@ -678,9 +678,9 @@ function launchGiantBoomerangCookies(boss, data, isPhase2) {
                 z: loc.z + data.dirZ * 1.2
             });
             ent.addTag(`owner_${boss.id}`);
-            ent.addTag("gold_shuriken");
-            ent.setProperty("cw:tex_index", 14);
-            ent.setProperty("cw:scale", 1.45);
+            ent.addTag("cookie_disc");
+            ent.setProperty("cw:tex_index", 16);
+            ent.setProperty("cw:scale", 1.55);
 
             activeBoomerangs.push({
                 dimName,
@@ -1197,9 +1197,9 @@ function runDropkickStrikeTick(boss, data, isPhase2) {
                     z: loc.z + dir.z * 1.0
                 });
                 ent.addTag(`owner_${boss.id}`);
-                ent.addTag(isStar ? "gold_shuriken" : "blue_ice");
-                ent.setProperty("cw:tex_index", isStar ? 14 : 1);
-                ent.setProperty("cw:scale", isStar ? 0.55 : 0.42);
+                ent.addTag(isStar ? "cookie_disc" : "snow");
+                ent.setProperty("cw:tex_index", isStar ? 16 : 4);
+                ent.setProperty("cw:scale", isStar ? 0.65 : 0.42);
 
                 activeBouncingCandies.push({
                     dimName,

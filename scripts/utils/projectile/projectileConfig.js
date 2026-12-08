@@ -21,7 +21,9 @@ export const projectileConfig = {
         crimson_bamboo: 12,
         daruma_fireball: 13,
         gold_shuriken: 14,
-        magma_pillar: 15
+        magma_pillar: 15,
+        cookie_disc: 16,
+        astral_crystal: 17
     },
 
     /**

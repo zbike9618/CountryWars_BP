@@ -479,9 +479,9 @@ function spawnHomingStarOrb(boss, data, sideOffset, heightOffset) {
     try {
         const orb = dim.spawnEntity("cw:projectile", spawnPos);
         orb.addTag(`owner_${boss.id}`);
-        orb.addTag("gold_shuriken");
-        orb.setProperty("cw:tex_index", 14);
-        orb.setProperty("cw:scale", 0.42);
+        orb.addTag("astral_crystal");
+        orb.setProperty("cw:tex_index", 17);
+        orb.setProperty("cw:scale", 0.55);
 
         dim.spawnParticle("minecraft:end_rod", spawnPos);
         dim.playSound("block.amethyst_block.chime", spawnPos, { volume: 1.4, pitch: 1.4 + Math.random() * 0.3 });
@@ -630,8 +630,8 @@ function fireBlinkFanBolts(boss, data) {
         Shoot.fire(boss, {
             type: "cw:projectile",
             customId: "cw:zodiac_sheep_blink_bolt",
-            tag: "blue_ice",
-            scale: 0.38,
+            tag: "astral_crystal",
+            scale: 0.48,
             spin: true,
             speed: 1.18,
             radius: 0.62,
@@ -668,8 +668,8 @@ function fireStarNovaRing(boss, count = 8) {
         Shoot.fire(boss, {
             type: "cw:projectile",
             customId: "cw:zodiac_sheep_blink_bolt",
-            tag: "blue_ice",
-            scale: 0.36,
+            tag: "astral_crystal",
+            scale: 0.46,
             spin: true,
             speed: 0.95,
             radius: 0.6,
@@ -1577,7 +1577,7 @@ function tickHomingOrbs() {
         }
 
         try {
-            o.proj.teleport(nextPos, { rotation: { x: 0, y: (o.ticksLeft * 28) % 360 } });
+            o.proj.teleport(nextPos, { rotation: { x: (o.ticksLeft * 18) % 360, y: (o.ticksLeft * 26) % 360 } });
             dim.spawnParticle("minecraft:end_rod", nextPos);
             if (o.ticksLeft % 2 === 0) {
                 dim.spawnParticle("minecraft:villager_happy", nextPos);
