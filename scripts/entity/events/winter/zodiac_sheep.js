@@ -11,21 +11,22 @@ const P1_BLINK_BOLT_DAMAGE = 23;
 const P1_METEOR_DAMAGE = 27;
 const P1_REACTIVE_BLINK_COOLDOWN = 55; // 2.75秒
 
-// --- 第2形態：暴走マッチョ羊パラメータ（魔法ゼロ・純粋な暴力のみ） ---
-const P2_HOOK_DAMAGE = 13;
-const P2_UPPERCUT_DAMAGE = 32;
-const P2_ROCK_DIRECT_DAMAGE = 34;
-const P2_ROCK_BLAST_DAMAGE = 26;
-const P2_LARIAT_DAMAGE = 36;
-const P2_LARIAT_SPEED = 1.16;
-const P2_BODYPRESS_CORE_DAMAGE = 46;
-const P2_BODYPRESS_RING_DAMAGE = 28;
-const P2_CLAP_CRUSH_DAMAGE = 34;
-const P2_CLAP_WAVE_DAMAGE = 26;
-const P2_FISSURE_DAMAGE = 29;
-const P2_GRAB_SLAM_DAMAGE = 38;
-const P2_GRAB_SHOCK_DAMAGE = 24;
-const P2_ULT_COOLDOWN_TICKS = 400; // 20秒
+// --- 第2形態：暴走マッチョ羊パラメータ（魔法ゼロ・後隙なしの純粋な高火力暴力） ---
+const P2_HOOK_DAMAGE = 18;
+const P2_UPPERCUT_DAMAGE = 40;
+const P2_ROCK_DIRECT_DAMAGE = 42;
+const P2_ROCK_BLAST_DAMAGE = 32;
+const P2_LARIAT_DAMAGE = 44;
+const P2_LARIAT_SPEED = 1.22;
+const P2_BODYPRESS_CORE_DAMAGE = 54;
+const P2_BODYPRESS_RING_DAMAGE = 35;
+const P2_CLAP_CRUSH_DAMAGE = 42;
+const P2_CLAP_WAVE_DAMAGE = 32;
+const P2_FISSURE_DAMAGE = 36;
+const P2_SWING_SPIN_DAMAGE = 6;
+const P2_SWING_HURRICANE_DAMAGE = 26;
+const P2_GRAB_SLAM_DAMAGE = 46;
+const P2_ULT_COOLDOWN_TICKS = 320; // 16秒
 
 const PASSABLE_KEYWORDS = [
     "snow_layer",
@@ -1259,30 +1260,45 @@ function executeFissureHammerSlam(boss, data) {
     }
 }
 
+function findSafeSwingRadius(dim, centerLoc, dirX, dirZ, maxRadius = 3.2) {
+    let safeR = 1.0;
+    try {
+        for (const r of [1.1, 1.8, 2.5, maxRadius]) {
+            const bx = Math.floor(centerLoc.x + dirX * r);
+            const bz = Math.floor(centerLoc.z + dirZ * r);
+            const b1 = dim.getBlock({ x: bx, y: Math.floor(centerLoc.y + 1.0), z: bz });
+            const b2 = dim.getBlock({ x: bx, y: Math.floor(centerLoc.y + 2.0), z: bz });
+            if (!isPassable(b1) || !isPassable(b2)) break;
+            safeR = r;
+        }
+    } catch { }
+    return safeR;
+}
+
 function runGrabLungeTick(boss, data, target) {
     const dim = boss.dimension;
     const loc = boss.location;
     const vel = boss.getVelocity();
 
-    if (target && target.isValid && data.stateTicks <= 4) {
-        aimTowardTarget(boss, data, target, 0.55);
+    if (target && target.isValid && data.stateTicks <= 5) {
+        aimTowardTarget(boss, data, target, 0.65);
     }
     boss.setRotation({ x: 0, y: data.yaw });
 
-    // 短い踏み込みで相手を掴みに行く
-    if (data.stateTicks <= 6) {
-        const { hitWall, needsStep } = checkWideTerrainAhead(dim, loc, data.dirX, data.dirZ, 1.3, 0.8);
+    // 素早い踏み込みダッシュで相手を捕まえに行く
+    if (data.stateTicks <= 9) {
+        const { hitWall, needsStep } = checkWideTerrainAhead(dim, loc, data.dirX, data.dirZ, 1.4, 0.8);
         const stepY = !hitWall && needsStep && boss.isOnGround ? 0.48 : 0;
         if (!hitWall) {
             boss.applyImpulse({
-                x: data.dirX * 0.44 - vel.x,
+                x: data.dirX * 0.82 - vel.x,
                 y: stepY,
-                z: data.dirZ * 0.44 - vel.z
+                z: data.dirZ * 0.82 - vel.z
             });
         }
     }
 
-    if (data.stateTicks < 3 || data.stateTicks > 9) return;
+    if (data.stateTicks < 2 || data.stateTicks > 11) return;
 
     const grabCenter = {
         x: loc.x + data.dirX * 1.55,
@@ -1293,7 +1309,7 @@ function runGrabLungeTick(boss, data, target) {
     try {
         const candidates = dim.getEntities({
             location: grabCenter,
-            maxDistance: 2.35,
+            maxDistance: 2.65,
             excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
             excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
         });
@@ -1309,9 +1325,11 @@ function runGrabLungeTick(boss, data, target) {
 
             data.grabbedVictimId = v.id;
             data.grabSlammed = false;
+            data.swingAngle = data.yaw;
+            data.hitIds.clear();
             boss.setProperty("cw:grab_hit", true);
             boss.triggerEvent("cw:p2_do_grab_slam");
-            dim.playSound("mob.irongolem.damage", loc, { volume: 1.4, pitch: 0.75 });
+            dim.playSound("mob.irongolem.damage", loc, { volume: 1.5, pitch: 0.72 });
             break;
         }
     } catch { }
@@ -1320,81 +1338,126 @@ function runGrabLungeTick(boss, data, target) {
 function runGrabSlamTick(boss, data) {
     const dim = boss.dimension;
     const loc = boss.location;
-    boss.setRotation({ x: 0, y: data.yaw });
+
+    // スイング中はマッチョ羊が軸足を据えてその場で高速回転する
+    try {
+        const v = boss.getVelocity();
+        if (Math.hypot(v.x, v.z) > 0.05) {
+            boss.applyImpulse({ x: -v.x * 0.85, y: 0, z: -v.z * 0.85 });
+        }
+    } catch { }
 
     const victim = data.grabbedVictimId ? world.getEntity(data.grabbedVictimId) : null;
 
-    // 1〜13tick目：頭上高くに持ち上げてジャイアントスイング回転
-    if (data.stateTicks <= 13) {
-        if (victim && victim.isValid && victim.dimension.id === dim.id) {
-            const spinYaw = (data.yaw + data.stateTicks * 28) % 360;
-            try {
-                victim.teleport(
-                    { x: loc.x, y: loc.y + 3.15, z: loc.z },
-                    { rotation: { x: 0, y: spinYaw } }
-                );
-            } catch { }
-        }
-        if (data.stateTicks === 5 || data.stateTicks === 10) {
-            try {
-                dim.playSound("mob.player.attack.sweep", loc, { volume: 1.3, pitch: 0.65 });
-            } catch { }
-        }
-        return;
-    }
+    // 1〜31tick目：相手の足首を掴んで水平半径3.2mの大円を描きながら加速回転する『本格ジャイアントスイング』！
+    if (data.stateTicks <= 31) {
+        const angularSpeed = 18 + data.stateTicks * 1.15; // だんだん猛烈に回転が加速（約3.5〜4回転！）
+        data.swingAngle = ((data.swingAngle ?? data.yaw) + angularSpeed) % 360;
+        boss.setRotation({ x: 0, y: data.swingAngle });
 
-    // 14tick目：前方の安全な地面へパワーボム叩きつけ！
-    if (!data.grabSlammed) {
-        data.grabSlammed = true;
-
-        const aheadClear = !checkWideTerrainAhead(dim, loc, data.dirX, data.dirZ, 1.8, 0.7).hitWall;
-        const slamX = aheadClear ? loc.x + data.dirX * 1.5 : loc.x;
-        const slamZ = aheadClear ? loc.z + data.dirZ * 1.5 : loc.z;
-        const slamY = (findGroundY(dim, slamX, loc.y, slamZ) ?? loc.y) + 0.3;
-        const slamPos = { x: slamX, y: slamY, z: slamZ };
+        const swingDir = yawToDir(data.swingAngle);
+        const safeR = findSafeSwingRadius(dim, loc, swingDir.x, swingDir.z, 3.2);
+        const swingPos = {
+            x: loc.x + swingDir.x * safeR,
+            y: loc.y + 1.35,
+            z: loc.z + swingDir.z * safeR
+        };
 
         if (victim && victim.isValid && victim.dimension.id === dim.id) {
             try {
-                victim.teleport(slamPos);
-                victim.applyDamage(P2_GRAB_SLAM_DAMAGE, {
-                    cause: EntityDamageCause.entityAttack,
-                    damagingEntity: boss
+                victim.teleport(swingPos, {
+                    rotation: { x: 22, y: data.swingAngle }
                 });
-                victim.applyImpulse({
-                    x: data.dirX * 0.75,
-                    y: 0.48,
-                    z: data.dirZ * 0.75
-                });
+                if (data.stateTicks % 7 === 0) {
+                    victim.applyDamage(P2_SWING_SPIN_DAMAGE, {
+                        cause: EntityDamageCause.entityAttack,
+                        damagingEntity: boss
+                    });
+                }
             } catch { }
         }
 
+        if (data.stateTicks % 4 === 0) {
+            try {
+                dim.playSound("mob.player.attack.sweep", loc, {
+                    volume: 1.5,
+                    pitch: Math.min(1.5, 0.62 + data.stateTicks * 0.028)
+                });
+                dim.spawnParticle("minecraft:crit_emitter", swingPos);
+                spawnRingParticles(dim, loc.x, loc.y + 1.1, loc.z, safeR, 12, "minecraft:basic_smoke_particle");
+            } catch { }
+        }
+
+        // 振り回されている人間ハンマーに巻き込まれた周囲の敵も吹き飛ばす！
         try {
-            dim.spawnParticle("minecraft:huge_explosion_emitter", slamPos);
-            dim.spawnParticle("minecraft:knockback_roar_particle", slamPos);
-            dim.playSound("random.explode", slamPos, { volume: 1.6, pitch: 0.65 });
-            dim.playSound("mob.irongolem.attack", slamPos, { volume: 1.6, pitch: 0.55 });
-            dim.runCommand(`camerashake add @a[x=${slamX},y=${slamY},z=${slamZ},r=18] 0.55 0.5 positional`);
-
             const bystanders = dim.getEntities({
-                location: slamPos,
-                maxDistance: 4.5,
+                location: loc,
+                maxDistance: safeR + 1.2,
                 excludeFamilies: ["zodiac_sheep", "inanimate", "projectile"],
                 excludeTypes: ["minecraft:item", "minecraft:xp_orb", "minecraft:arrow", "cw:projectile"]
             });
             for (const b of bystanders) {
                 if (!b || !b.isValid || b.id === boss.id) continue;
                 if (victim && b.id === victim.id) continue;
+                if (data.hitIds.has(b.id)) continue;
+                data.hitIds.add(b.id);
+
                 try {
-                    b.applyDamage(P2_GRAB_SHOCK_DAMAGE, {
+                    b.applyDamage(P2_SWING_HURRICANE_DAMAGE, {
                         cause: EntityDamageCause.entityAttack,
                         damagingEntity: boss
                     });
-                    const dx = b.location.x - slamX;
-                    const dz = b.location.z - slamZ;
+                    const dx = b.location.x - loc.x;
+                    const dz = b.location.z - loc.z;
                     const d = Math.hypot(dx, dz) || 1;
-                    b.applyImpulse({ x: (dx / d) * 1.0, y: 0.45, z: (dz / d) * 1.0 });
+                    b.applyImpulse({ x: (dx / d) * 1.45, y: 0.5, z: (dz / d) * 1.45 });
+                    dim.playSound("mob.irongolem.attack", b.location, { volume: 1.3, pitch: 0.75 });
                 } catch { }
             }
+        } catch { }
+        return;
+    }
+
+    // 32tick目：最高速に達したジャイアントスイングから遥か彼方へ豪快ハンマー投げ放り投げ！！
+    if (!data.grabSlammed) {
+        data.grabSlammed = true;
+        const releaseYaw = data.swingAngle ?? data.yaw;
+        data.yaw = releaseYaw;
+        const throwDir = yawToDir(releaseYaw);
+        data.dirX = throwDir.x;
+        data.dirZ = throwDir.z;
+        boss.setRotation({ x: 0, y: releaseYaw });
+
+        const safeR = findSafeSwingRadius(dim, loc, throwDir.x, throwDir.z, 2.8);
+        const releasePos = {
+            x: loc.x + throwDir.x * safeR,
+            y: loc.y + 1.45,
+            z: loc.z + throwDir.z * safeR
+        };
+
+        if (victim && victim.isValid && victim.dimension.id === dim.id) {
+            try {
+                victim.teleport(releasePos, { rotation: { x: 0, y: releaseYaw } });
+                victim.applyDamage(P2_GRAB_SLAM_DAMAGE, {
+                    cause: EntityDamageCause.entityAttack,
+                    damagingEntity: boss
+                });
+                victim.addEffect?.("nausea", 80, { amplifier: 0, showParticles: false });
+                victim.applyImpulse({
+                    x: throwDir.x * 2.35,
+                    y: 0.68,
+                    z: throwDir.z * 2.35
+                });
+            } catch { }
+        }
+
+        try {
+            dim.spawnParticle("minecraft:sonic_explosion", releasePos);
+            dim.spawnParticle("minecraft:knockback_roar_particle", loc);
+            dim.playSound("mob.warden.sonic_boom", loc, { volume: 1.5, pitch: 0.85 });
+            dim.playSound("mob.irongolem.throw", loc, { volume: 1.8, pitch: 0.55 });
+            dim.playSound("mob.ravager.roar", loc, { volume: 1.5, pitch: 0.8 });
+            dim.runCommand(`camerashake add @a[x=${loc.x},y=${loc.y},z=${loc.z},r=20] 0.6 0.45 rotational`);
         } catch { }
 
         data.grabbedVictimId = null;
@@ -1927,7 +1990,8 @@ system.runInterval(() => {
                     jumpTargetZ: boss.location.z,
                     bodyPressSlammed: false,
                     grabbedVictimId: null,
-                    grabSlammed: false
+                    grabSlammed: false,
+                    swingAngle: rot.y
                 };
                 sheepStates.set(boss.id, data);
             }

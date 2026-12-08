@@ -231,7 +231,7 @@
       "cw:p2_skill_cooldown": {
         "minecraft:timer": {
           "looping": false,
-          "time": 3.0,
+          "time": 0.35,
           "time_down_event": {
             "event": "cw:on_skill_ready",
             "target": "self"
@@ -263,7 +263,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.25,
+          "time": 1.00,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -295,7 +295,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.75,
+          "time": 0.35,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -327,7 +327,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.75,
+          "time": 0.65,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -359,7 +359,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.35,
+          "time": 0.85,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -391,7 +391,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.70,
+          "time": 0.35,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -423,7 +423,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.95,
+          "time": 0.45,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -439,7 +439,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 0.55,
+          "time": 0.60,
           "time_down_event": {
             "event": "cw:p2_after_grab_lunge",
             "target": "self"
@@ -455,7 +455,7 @@
         },
         "minecraft:timer": {
           "looping": false,
-          "time": 1.10,
+          "time": 1.85,
           "time_down_event": {
             "event": "cw:finish_p2_skill",
             "target": "self"
@@ -733,7 +733,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": "<=",
-                  "value": 6.5
+                  "value": 8.5
                 }
               ]
             },
@@ -788,7 +788,7 @@
                   "test": "target_distance",
                   "subject": "self",
                   "operator": ">",
-                  "value": 6.5
+                  "value": 8.5
                 },
                 {
                   "test": "target_distance",
@@ -1177,15 +1177,15 @@
       "cw:p2_choose_close": {
         "randomize": [
           {
-            "weight": 30,
-            "trigger": "cw:start_p2_rush"
-          },
-          {
-            "weight": 25,
+            "weight": 34,
             "trigger": "cw:start_p2_grab"
           },
           {
-            "weight": 25,
+            "weight": 26,
+            "trigger": "cw:start_p2_rush"
+          },
+          {
+            "weight": 20,
             "trigger": "cw:start_p2_clap"
           },
           {
