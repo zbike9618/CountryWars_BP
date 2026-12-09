@@ -39,7 +39,7 @@ function isHoldingTrenbankaiItem(entity) {
     }
 }
 
-// ウィンターボス（および結界核）：
+// ウィンターボス（および結界核
 // 1) trenbankai: アイテム所持プレイヤーからの攻撃を完全無効化
 // 2) 矢以外のprojectileダメージを無効化
 // 3) ボス本体の1回あたり最大被ダメージを40に制限
@@ -55,7 +55,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
 
     if (isTrenbankaiId(attacker?.typeId) || isTrenbankaiId(proj?.typeId)) {
         ev.cancel = true;
-        return;
+        return
     }
 
     const ownerPlayer = attacker?.typeId === "minecraft:player"
