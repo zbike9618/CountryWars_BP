@@ -22,6 +22,8 @@ import "./events/halloween/black_scythe.js";
 import "./events/halloween/blood_axe.js";
 import "./events/halloween/cursed_sword.js";
 import "./events/winter/ice_bow.js";
+import "./events/winter/christ_cross.js";
+import "./events/winter/mochi_pickaxe.js";
 import "./candy.js";
 import "./shogo_ticket.js";
 
