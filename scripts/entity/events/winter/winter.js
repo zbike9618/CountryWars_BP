@@ -48,7 +48,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
     if (!hurt || !WINTER_TARGETS.has(hurt.typeId)) return;
 
     const cause = ev.damageSource?.cause;
-    if (cause === EntityDamageCause.selfDestruct || cause === EntityDamageCause.suicide) return;
+    if (cause === EntityDamageCause.selfDestruct || cause === "suicide") return;
 
     const attacker = ev.damageSource?.damagingEntity;
     const proj = ev.damageSource?.damagingProjectile;
