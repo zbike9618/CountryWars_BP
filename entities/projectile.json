@@ -11,7 +11,7 @@
           "type": "int",
           "range": [
             0,
-            20
+            21
           ],
           "default": 0,
           "client_sync": true
@@ -429,6 +429,24 @@
               ]
             },
             "event": "cw:tex_candy_hook"
+          },
+          {
+            "filters": {
+              "all_of": [
+                {
+                  "test": "has_tag",
+                  "subject": "self",
+                  "value": "jade_magatama"
+                },
+                {
+                  "test": "int_property",
+                  "domain": "cw:tex_index",
+                  "operator": "!=",
+                  "value": 21
+                }
+              ]
+            },
+            "event": "cw:tex_jade_magatama"
           }
         ]
       }
@@ -537,6 +555,11 @@
       "cw:tex_candy_hook": {
         "set_property": {
           "cw:tex_index": 20
+        }
+      },
+      "cw:tex_jade_magatama": {
+        "set_property": {
+          "cw:tex_index": 21
         }
       }
     }

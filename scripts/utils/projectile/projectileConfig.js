@@ -26,7 +26,8 @@ export const projectileConfig = {
         astral_crystal: 17,
         cursed_coal: 18,
         black_present: 19,
-        candy_hook: 20
+        candy_hook: 20,
+        jade_magatama: 21
     },
 
     /**
