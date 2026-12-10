@@ -31,6 +31,9 @@ export function record(ev) {
     }
 }
 
+/** まだ送っていない件数（巻き戻しの計画の前に、戻した記録を送り終えるのを待つため） */
+export const queued = () => queue.length;
+
 function makeRequest(path, body) {
     const req = new HttpRequest(BASE_URL + path);
     req.method = HttpRequestMethod.Post;
