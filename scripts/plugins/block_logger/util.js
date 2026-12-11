@@ -11,6 +11,7 @@ export const ACTION_LABEL = {
     Use: "使用",
     Kill: "討伐",
     Denied: "未遂",
+    Restore: "巻き戻し",
 };
 
 export const ACTION_COLOR = {
@@ -22,6 +23,7 @@ export const ACTION_COLOR = {
     Use: "§9",
     Kill: "§4",
     Denied: "§8",
+    Restore: "§b",
 };
 
 const DENIED_LABEL = { break: "破壊", place: "設置", open: "開ける", use: "使用" };
@@ -132,6 +134,8 @@ export function extraSummary(row) {
             return (e.n ? ` §7「${oneLine(e.n)}§r§7」` : "") + (e.tamed ? " §7飼われていた" : "");
         case "Use":
             return e.on ? ` §7（${short(e.on)} に）` : "";
+        case "Restore":
+            return ` §7${e.undo ? "（取り消し）" : ""}${e.items ? "（取られた物を戻した）" : ""} by ${e.by ?? "?"}`;
         default:
             return "";
     }
@@ -171,6 +175,10 @@ export function rowDetail(row) {
     }
     if (row.action === "Use" && e.on) lines.push(`§7使った先:§r ${short(e.on)}`);
     if (row.action === "Explode") lines.push("§7爆発の元:§r " + row.playerName.replace(/^#/, ""));
+    if (row.action === "Restore") {
+        lines.push(`§7${e.undo ? "巻き戻しを取り消した" : e.items ? "取られた物を入れ物に戻した" : "巻き戻した"}（${e.by ?? "?"}、${e.key ?? ""}）`);
+        if (e.from && !e.items) lines.push(`§7その前: ${short(e.from)}`);
+    }
     if (e.s) lines.push(`§8状態: ${JSON.stringify(e.s).slice(0, 200)}`);
     return lines.join("\n");
 }
