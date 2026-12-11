@@ -556,24 +556,6 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
 // ----------------------------------------------------
 // 4. 退出・死亡時のメモリクリーンアップ
 // ----------------------------------------------------
-// 手に持っている間、翡翠の風が渦巻く常時オーラ（三種の神器一の豪華さ）
-system.runInterval(() => {
-    for (const player of world.getAllPlayers()) {
-        try {
-            if (!player.isValid) continue;
-            const main = player.getComponent("minecraft:equippable")?.getEquipment(EquipmentSlot.Mainhand);
-            if (main?.typeId !== KUSANAGI_ID) continue;
-            const dim = player.dimension;
-            const loc = player.location;
-            const t = system.currentTick * 0.25;
-            for (let i = 0; i < 3; i++) {
-                const a = t + (i * Math.PI * 2) / 3;
-                sp(dim, "cw:kusanagi_wind", { x: loc.x + Math.cos(a) * 0.9, y: loc.y + 0.2 + ((system.currentTick % 20) / 20) * 1.6, z: loc.z + Math.sin(a) * 0.9 });
-            }
-            if (system.currentTick % 10 === 0) sp(dim, "cw:kusanagi_spark", { x: loc.x, y: loc.y + 1.0, z: loc.z });
-        } catch { }
-    }
-}, 2);
 
 world.afterEvents.playerLeave.subscribe((ev) => {
     skillDamageGuard.delete(ev.playerId);
