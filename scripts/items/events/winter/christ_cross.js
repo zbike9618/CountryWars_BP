@@ -28,9 +28,9 @@ const NEGATIVE_EFFECTS = [
 ];
 
 /**
- * プレイヤーがキリストの十字架を所持しているか確認（オフハンド -> メインハンド -> インベントリの優先順）
+ * プレイヤーがキリストの十字架を手に持っているか確認（オフハンド -> メインハンドのみ、インベントリ内は発動しない）
  * @param {import("@minecraft/server").Player} player
- * @returns {{ kind: "equip", slot: EquipmentSlot } | { kind: "inv", index: number } | null}
+ * @returns {{ kind: "equip", slot: EquipmentSlot } | null}
  */
 function findCrossHolder(player) {
     try {
@@ -46,84 +46,35 @@ function findCrossHolder(player) {
                 return { kind: "equip", slot: EquipmentSlot.Mainhand };
             }
         }
-
-        const container = player.getComponent("minecraft:inventory")?.container;
-        if (container) {
-            for (let i = 0; i < container.size; i++) {
-                const item = container.getItem(i);
-                if (item && item.typeId === CHRIST_CROSS_ID && item.amount > 0) {
-                    return { kind: "inv", index: i };
-                }
-            }
-        }
     } catch { }
     return null;
 }
 
 /**
- * キリストの十字架を1個消費する（オフハンド -> メインハンド -> インベントリの優先順）
+ * 手に持っているキリストの十字架を1個消費する（オフハンド・メインハンドのみ対象）
  * @param {import("@minecraft/server").Player} player
- * @param {{ kind: "equip", slot: EquipmentSlot } | { kind: "inv", index: number }} preferred
+ * @param {{ kind: "equip", slot: EquipmentSlot }} preferred
  * @returns {boolean} 消費に成功したか
  */
 function consumeOneCross(player, preferred) {
     try {
         const equip = player.getComponent("minecraft:equippable");
-        if (preferred?.kind === "equip" && equip) {
-            const item = equip.getEquipment(preferred.slot);
+        if (!equip) return false;
+
+        const checkOrder = preferred?.slot === EquipmentSlot.Mainhand
+            ? [EquipmentSlot.Mainhand, EquipmentSlot.Offhand]
+            : [EquipmentSlot.Offhand, EquipmentSlot.Mainhand];
+
+        for (const slot of checkOrder) {
+            const item = equip.getEquipment(slot);
             if (item && item.typeId === CHRIST_CROSS_ID && item.amount > 0) {
                 if (item.amount > 1) {
                     item.amount -= 1;
-                    equip.setEquipment(preferred.slot, item);
+                    equip.setEquipment(slot, item);
                 } else {
-                    equip.setEquipment(preferred.slot, undefined);
+                    equip.setEquipment(slot, undefined);
                 }
                 return true;
-            }
-        }
-
-        const container = player.getComponent("minecraft:inventory")?.container;
-        if (preferred?.kind === "inv" && container) {
-            const item = container.getItem(preferred.index);
-            if (item && item.typeId === CHRIST_CROSS_ID && item.amount > 0) {
-                if (item.amount > 1) {
-                    item.amount -= 1;
-                    container.setItem(preferred.index, item);
-                } else {
-                    container.setItem(preferred.index, undefined);
-                }
-                return true;
-            }
-        }
-
-        // フォールバック探索（同tick内のスロット移動時）
-        if (equip) {
-            for (const slot of [EquipmentSlot.Offhand, EquipmentSlot.Mainhand]) {
-                const item = equip.getEquipment(slot);
-                if (item && item.typeId === CHRIST_CROSS_ID && item.amount > 0) {
-                    if (item.amount > 1) {
-                        item.amount -= 1;
-                        equip.setEquipment(slot, item);
-                    } else {
-                        equip.setEquipment(slot, undefined);
-                    }
-                    return true;
-                }
-            }
-        }
-
-        if (container) {
-            for (let i = 0; i < container.size; i++) {
-                const item = container.getItem(i);
-                if (item && item.typeId === CHRIST_CROSS_ID && item.amount > 0) {
-                    if (item.amount > 1) {
-                        item.amount -= 1;
-                        container.setItem(i, item);
-                    } else {
-                        container.setItem(i, undefined);
-                    }
-                    return true;
-                }
             }
         }
     } catch { }
@@ -357,7 +308,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
             player.playSound("armor.equip_gold", { volume: 0.9, pitch: 1.2 });
             player.onScreenDisplay?.setActionBar("§e✟ キリストの十字架をオフハンドに装備しました");
         } else {
-            player.onScreenDisplay?.setActionBar("§e✟ 所持中、他プレイヤー以外の致死ダメージで1度だけ自動復活");
+            player.onScreenDisplay?.setActionBar("§e✟ メインハンドまたはオフハンドに持っている時のみ、他プレイヤー以外の致死ダメージで自動復活");
         }
     } catch { }
 });
