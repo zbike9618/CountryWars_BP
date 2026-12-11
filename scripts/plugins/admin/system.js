@@ -1,15 +1,101 @@
 import { Dypro } from "../../utils/dypro";
 import { DiscordRelay } from "../../utils/chat.js";
 import * as server from "@minecraft/server";
+import * as admin from "@minecraft/server-admin";
 const { world, system } = server;
 const playerDatas = new Dypro("player");
 import { blacklist, opWhiteList } from "./import.js";
 import { Ban } from "./ban.js";
+import { PlayerNameIndex } from "../../utils/playerNameIndex.js";
+
+// 参加の申し込みの persistentId → プレイヤーID（{ id, name }）。スポーンのたびに記録する
+const persistentIndex = new Dypro("playerPersistentId");
+// 申し込みで見た persistentId を、スポーンするまで覚えておく（小文字の名前 → persistentId）
+const pendingPersistentIds = new Map();
+
+/**
+ * 参加しようとしている人の、期限内の BAN を探す。
+ * persistentId で結びついていればそれだけを見る（名前を変えた人を取り違えないため）。
+ * まだ結びついていなければ名前で探す。
+ * @param {string} name
+ * @param {string | undefined} persistentId
+ * @returns {string | null} 断るときの文言
+ */
+function findActiveBanMessage(name, persistentId) {
+    const linkedId = persistentId ? persistentIndex.get(persistentId)?.id : undefined;
+    const playerId = linkedId ?? PlayerNameIndex.resolve(name)?.id;
+    if (!playerId) return null;
+
+    const ban = playerDatas.get(playerId)?.ban;
+    const now = Date.now();
+    if (!ban || !(ban.finishtime > now)) return null;
+    return `BAN: ${ban.reason}\nRemaining: ${Ban.formatDuration(ban.finishtime - now)}`;
+}
+
+/** @param {admin.AsyncPlayerJoinBeforeEvent} ev */
+function rejectJoin(ev, message) {
+    if (typeof ev.disallowJoin === "function") ev.disallowJoin(message);
+    else ev.disconnect(message);
+}
+
+// 参加の申し込みの時点（スポーンの前）で、BAN 中の人とブラックリストの人を断る
+// 読み込み直後（early execution）には登録できないので、ワールドの読み込み後に登録する。
+// 登録に失敗しても、このファイルの残り（スポーン時の判定・OP の監視）は動かす
+world.afterEvents.worldLoad.subscribe(() => {
+    try {
+        admin.beforeEvents.asyncPlayerJoin.subscribe(onAsyncPlayerJoin);
+    } catch (e) {
+        console.warn(`[ban] 参加前の BAN の確認を登録できませんでした（スポーン後のキックだけになります）: ${e}`);
+    }
+});
+
+/** @param {admin.AsyncPlayerJoinBeforeEvent} ev */
+async function onAsyncPlayerJoin(ev) {
+    try {
+        const name = ev.name;
+        const key = name.toLowerCase();
+        if (ev.persistentId) {
+            if (pendingPersistentIds.size > 200) pendingPersistentIds.clear();
+            pendingPersistentIds.set(key, ev.persistentId);
+        }
+
+        if (blacklist.includes(name)) {
+            pendingPersistentIds.delete(key);
+            rejectJoin(ev, "You are blacklisted.");
+            return;
+        }
+
+        const message = findActiveBanMessage(name, ev.persistentId);
+        if (message) {
+            pendingPersistentIds.delete(key);
+            rejectJoin(ev, message);
+            console.warn(`[ban] 参加を断りました: ${name}`);
+        }
+    } catch (e) {
+        // ここで投げると全員が入れなくなるので、失敗したら通す（スポーン時の判定で弾く）
+        console.warn(`[ban] 参加前の BAN の確認に失敗しました: ${e}`);
+    }
+}
 
 world.afterEvents.playerSpawn.subscribe(ev => {
     if (!ev.initialSpawn) return;
     const player = ev.player;
 
+    // 申し込みの persistentId とプレイヤーIDを結びつける
+    const key = player.name.toLowerCase();
+    const persistentId = pendingPersistentIds.get(key);
+    if (persistentId) {
+        pendingPersistentIds.delete(key);
+        try {
+            if (persistentIndex.get(persistentId)?.id !== player.id) {
+                persistentIndex.set(persistentId, { id: player.id, name: player.name });
+            }
+        } catch (e) {
+            console.warn(`[ban] persistentId の記録に失敗しました: ${e}`);
+        }
+    }
+
+    // ここから下は、参加前に断れなかったときの予備
     if (blacklist.includes(player.name)) {
         system.run(() => {
             player.runCommand(`kick "${player.name}" You are blacklisted.`);
@@ -29,6 +115,7 @@ world.afterEvents.playerSpawn.subscribe(ev => {
             const remainingStr = Ban.formatDuration(remainingMs);
 
             // 少し遅らせてキック（スポーン直後のキックが不安定な場合があるため）
+            console.warn(`[ban] 参加前に断れなかったので、スポーン後にキックします: ${player.name}`);
             system.run(() => {
                 player.runCommand(`kick "${player.name}" BAN: ${reason}\nRemaining: ${remainingStr}`);
             });
