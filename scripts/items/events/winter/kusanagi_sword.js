@@ -4,21 +4,34 @@ import { Util } from "../../../utils/util.js";
 
 const KUSANAGI_ID = "cw:kusanagi_sword";
 
-const WIND_BLADE_COOLDOWN = 90;       // 通常右クリック「神風の真空刃」: 4.5秒 (90 ticks)
+const WIND_BLADE_COOLDOWN = 70;       // 通常右クリック「神風の真空刃」: 4.5秒 (90 ticks)
 const TORNADO_COOLDOWN = 140;         // スニーク右クリック「草薙の大竜巻」: 7.0秒 (140 ticks)
 
-const WIND_BLADE_DAMAGE = 24;         // 真空刃の基本ダメージ（炎上中の敵には +4）
-const WIND_BLADE_STEPS = 12;          // 飛翔ステップ数 (1.6m × 12 = 約19.2m)
+const WIND_BLADE_DAMAGE = 40;         // 真空刃の基本ダメージ（炎上中の敵には +4）
+const WIND_BLADE_STEPS = 16;          // 飛翔ステップ数 (1.6m × 12 = 約19.2m)
 const WIND_BLADE_STEP_DIST = 1.6;
 
-const TORNADO_BASE_DAMAGE = 26;       // 大竜巻の基本ダメージ
-const TORNADO_COUNTERFIRE_DAMAGE = 32;// 自分または周囲の炎を吹き返した「向火返し」時のダメージ
-const TORNADO_RADIUS = 5.5;
+const TORNADO_BASE_DAMAGE = 42;       // 大竜巻の基本ダメージ
+const TORNADO_COUNTERFIRE_DAMAGE = 52;// 自分または周囲の炎を吹き返した「向火返し」時のダメージ
+const TORNADO_RADIUS = 7.0;
 
-const BURNING_TARGET_BONUS = 4;       // 通常攻撃時、燃えている敵への追い風ボーナス
+const BURNING_TARGET_BONUS = 8;       // 通常攻撃時、燃えている敵への追い風ボーナス
 
 // スキル中の通常攻撃フック二重発火防止
 const skillDamageGuard = new Set();
+
+/** 草薙専用パーティクルを安全に発生 */
+function sp(dim, id, pos) {
+    try { dim.spawnParticle(id, pos); } catch { }
+}
+
+/** 円環状に専用パーティクルを展開（衝撃波リング） */
+function ring(dim, id, center, radius, count, y = 0.15) {
+    for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        sp(dim, id, { x: center.x + Math.cos(a) * radius, y: center.y + y, z: center.z + Math.sin(a) * radius });
+    }
+}
 
 // 草薙ぎ対象となる草・シダ・枯れ木ブロック（花や作物は壊さない）
 const MOWABLE_GRASS_BLOCKS = new Set([
@@ -247,6 +260,8 @@ world.afterEvents.entityHurt.subscribe((ev) => {
 
         const hPos = { x: hurt.location.x, y: hurt.location.y + 0.9, z: hurt.location.z };
         hurt.dimension.spawnParticle("minecraft:villager_happy", hPos);
+        sp(hurt.dimension, "cw:kusanagi_spark", hPos);
+        sp(hurt.dimension, "cw:kusanagi_crescent", hPos);
         hurt.dimension.spawnParticle("minecraft:basic_smoke_particle", hPos);
 
         const dx = hurt.location.x - attacker.location.x;
@@ -310,6 +325,15 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
             dim.playSound("item.trident.riptide_3", center, { volume: 1.1, pitch: 1.25 });
         } catch { }
 
+        // 発動の瞬間: 三重の翡翠衝撃波リング＋黄金の柱
+        ring(dim, "cw:kusanagi_burst", center, 1.5, 8);
+        ring(dim, "cw:kusanagi_burst", center, 3.5, 14);
+        ring(dim, "cw:kusanagi_spark", center, 5.5, 20);
+        for (let h = 0; h < 14; h++) {
+            sp(dim, "cw:kusanagi_spark", { x: center.x, y: center.y + h * 0.5, z: center.z });
+            sp(dim, "cw:kusanagi_wind", { x: center.x, y: center.y + h * 0.5, z: center.z });
+        }
+
         // 周囲5mの雑草・シダ・枯れ木・炎ブロックを一掃
         const { mowedCount, extinguishedFireCount } = sweepGrassAndFire(player, dim, center, 5.0, true);
         const counterFire = wasPlayerBurning || extinguishedFireCount > 0;
@@ -367,6 +391,8 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
                     const pz = origin.z + Math.sin(theta) * radius;
                     try {
                         curDim.spawnParticle("minecraft:basic_smoke_particle", { x: px, y: py, z: pz });
+                        sp(curDim, "cw:kusanagi_wind", { x: px, y: py, z: pz });
+                        if (layer % 2 === 1) sp(curDim, "cw:kusanagi_spark", { x: px, y: py, z: pz });
                         if (layer % 2 === 0) {
                             curDim.spawnParticle(
                                 counterFire ? "minecraft:basic_flame_particle" : "minecraft:villager_happy",
@@ -456,6 +482,14 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
         // 通過地点の炎と雑草を神風で払う
         sweepGrassAndFire(player, dim, curPos, 1.6, true);
 
+        // 専用パーティクル: 三日月の斬撃弧＋翡翠の風＋黄金の火花
+        sp(dim, "cw:kusanagi_crescent", curPos);
+        sp(dim, "cw:kusanagi_wind", curPos);
+        if (step % 2 === 0) {
+            sp(dim, "cw:kusanagi_spark", curPos);
+            sp(dim, "cw:kusanagi_burst", curPos);
+        }
+
         // 三日月状の真空刃エフェクト描画
         for (let w = -3; w <= 3; w++) {
             const norm = w / 3; // -1.0 〜 +1.0
@@ -498,6 +532,10 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
                     const tLoc = { x: target.location.x, y: target.location.y + 0.9, z: target.location.z };
                     dim.spawnParticle("minecraft:critical_hit_emitter", tLoc);
                     dim.spawnParticle("minecraft:villager_happy", tLoc);
+                    sp(dim, "cw:kusanagi_burst", tLoc);
+                    sp(dim, "cw:kusanagi_spark", tLoc);
+                    sp(dim, "cw:kusanagi_crescent", tLoc);
+                    dim.playSound("random.anvil_land", tLoc, { volume: 0.5, pitch: 1.9 });
                     dim.playSound("mob.player.attack.strong", tLoc, { volume: 0.9, pitch: 1.35 });
                 } catch { } finally {
                     skillDamageGuard.delete(player.id);
@@ -518,6 +556,25 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
 // ----------------------------------------------------
 // 4. 退出・死亡時のメモリクリーンアップ
 // ----------------------------------------------------
+// 手に持っている間、翡翠の風が渦巻く常時オーラ（三種の神器一の豪華さ）
+system.runInterval(() => {
+    for (const player of world.getAllPlayers()) {
+        try {
+            if (!player.isValid) continue;
+            const main = player.getComponent("minecraft:equippable")?.getEquipment(EquipmentSlot.Mainhand);
+            if (main?.typeId !== KUSANAGI_ID) continue;
+            const dim = player.dimension;
+            const loc = player.location;
+            const t = system.currentTick * 0.25;
+            for (let i = 0; i < 3; i++) {
+                const a = t + (i * Math.PI * 2) / 3;
+                sp(dim, "cw:kusanagi_wind", { x: loc.x + Math.cos(a) * 0.9, y: loc.y + 0.2 + ((system.currentTick % 20) / 20) * 1.6, z: loc.z + Math.sin(a) * 0.9 });
+            }
+            if (system.currentTick % 10 === 0) sp(dim, "cw:kusanagi_spark", { x: loc.x, y: loc.y + 1.0, z: loc.z });
+        } catch { }
+    }
+}, 2);
+
 world.afterEvents.playerLeave.subscribe((ev) => {
     skillDamageGuard.delete(ev.playerId);
 });
