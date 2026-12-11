@@ -1,5 +1,6 @@
 import { world, system, EquipmentSlot, EntityDamageCause } from "@minecraft/server";
 import { Util } from "../../../utils/util.js";
+import { Chunk } from "../../../utils/chunk.js";
 
 const YATA_MIRROR_ID = "cw:yata_mirror";
 const COOLDOWN_TICKS = 130;           // 6.5秒クールタイム
@@ -45,6 +46,88 @@ const IGNORED_TARGET_TYPES = new Set([
     "minecraft:armor_stand",
     "cw:projectile"
 ]);
+
+// 相手から優先して打ち消す有利バフ一覧
+const POSITIVE_EFFECT_IDS = new Set([
+    "resistance",
+    "strength",
+    "regeneration",
+    "absorption",
+    "speed",
+    "fire_resistance",
+    "health_boost",
+    "invisibility",
+    "jump_boost",
+    "haste",
+    "night_vision",
+    "water_breathing",
+    "conduit_power",
+    "slow_falling",
+    "village_hero",
+    "saturation"
+]);
+
+const EFFECT_NAME_JA = {
+    resistance: "耐性",
+    strength: "攻撃力上昇",
+    regeneration: "再生能力",
+    absorption: "衝撃吸収",
+    speed: "移動速度上昇",
+    fire_resistance: "火炎耐性",
+    health_boost: "体力増強",
+    invisibility: "透明化",
+    jump_boost: "跳躍力上昇",
+    haste: "採掘速度上昇",
+    night_vision: "暗視",
+    water_breathing: "水中呼吸",
+    conduit_power: "コンジットパワー",
+    slow_falling: "落下速度低下",
+    village_hero: "村の英雄",
+    saturation: "満腹度回復"
+};
+
+/**
+ * ターゲットに付与されているエフェクトを1つ打ち消す（有利バフを最優先、八咫鏡自身の盲目・鈍足は除外）
+ * @param {import("@minecraft/server").Player} shooter
+ * @param {import("@minecraft/server").Entity} target
+ * @returns {boolean} 1つ消去できたか
+ */
+function dispelOneTargetEffect(shooter, target) {
+    try {
+        const effects = target.getEffects?.();
+        if (!effects || effects.length === 0) return false;
+
+        const normalize = (id) => String(id ?? "").replace(/^minecraft:/, "");
+
+        // 1. 有利バフがあればその中からランダムに1つ選択
+        const positivePool = effects.filter((e) => POSITIVE_EFFECT_IDS.has(normalize(e.typeId)));
+        // 2. 有利バフが無い場合は、八咫鏡が付与する盲目・鈍足以外のエフェクトから1つ選択
+        const fallbackPool = effects.filter((e) => {
+            const shortId = normalize(e.typeId);
+            return shortId !== "blindness" && shortId !== "slowness";
+        });
+
+        const pool = positivePool.length > 0 ? positivePool : fallbackPool;
+        if (pool.length === 0) return false;
+
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        const shortId = normalize(chosen.typeId);
+        target.removeEffect(chosen.typeId);
+
+        const label = EFFECT_NAME_JA[shortId] ?? chosen.displayName ?? shortId;
+        const tCenter = { x: target.location.x, y: target.location.y + 1.0, z: target.location.z };
+        target.dimension.spawnParticle("minecraft:totem_particle", tCenter);
+        target.dimension.playSound("block.beacon.deactivate", tCenter, { volume: 0.9, pitch: 1.55 });
+
+        shooter.onScreenDisplay?.setActionBar(`§e☀ 八咫鏡の光で相手の §b[${label}] §eを打ち消した！`);
+        if (target.typeId === "minecraft:player") {
+            target.onScreenDisplay?.setActionBar(`§c☀ 八咫鏡の光により §b[${label}] §cが消去された！`);
+        }
+        return true;
+    } catch {
+        return false;
+    }
+}
 
 function isCreativeMode(player) {
     try {
@@ -125,6 +208,16 @@ function isValidLaserTarget(player, target) {
             return false;
         }
     }
+
+    // 領土保護チャンク内の攻撃不可対象はエフェクト消去・ダメージともに対象外にする
+    try {
+        const chunkId = Chunk.positionToChunkId(target.location, target.dimension.id);
+        const permType = target.typeId === "minecraft:player" ? "attack_player" : "attack_entity";
+        if (!Chunk.checkPermission(player, chunkId, permType).allowed) {
+            return false;
+        }
+    } catch { }
+
     return true;
 }
 
@@ -211,6 +304,8 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
     const resonance = hasThreeSacredTreasures(player);
     // 11tick間隔でダメージ判定することで被弾無敵(10tick)に吸われず全段フルヒットする
     const totalTicks = resonance ? 45 : 34;
+    // 1回の発動につき対象1体あたりエフェクトを1つだけ消去する管理Set
+    const dispelledTargetIds = new Set();
 
     if (!isCreativeMode(player)) {
         try {
@@ -248,6 +343,10 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
         for (const target of haloTargets) {
             if (!isValidLaserTarget(player, target)) continue;
             if (!isUndeadEntity(target)) continue;
+
+            if (!dispelledTargetIds.has(target.id) && dispelOneTargetEffect(player, target)) {
+                dispelledTargetIds.add(target.id);
+            }
 
             target.applyDamage(PURIFY_HALO_DAMAGE, {
                 cause: EntityDamageCause.entityAttack,
@@ -339,6 +438,10 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
                         const dmg = undead ? LASER_UNDEAD_DAMAGE : LASER_PULSE_DAMAGE;
 
                         try {
+                            if (!dispelledTargetIds.has(target.id) && dispelOneTargetEffect(player, target)) {
+                                dispelledTargetIds.add(target.id);
+                            }
+
                             target.applyDamage(dmg, {
                                 cause: EntityDamageCause.entityAttack,
                                 damagingEntity: player
