@@ -480,21 +480,184 @@ world.beforeEvents.playerPlaceBlock.subscribe((ev) => {
         player.sendMessage({ translate: "cw.chunk.place", with: [check.countryName] })
     }
 })
+// ---------- 手に持った物をブロックに使う操作の保護 ----------
+// バケツ・火打石などは playerPlaceBlock にならないので、ここで「置く」権限を見る。
+// 止める物を並べると新しいアイテムが漏れるので、置く権限が無い場所では
+// 「ブロックを変えない」と分かっている物だけを通し、残りは止める。
+
+/** 置く権限が無くても、ブロックに使ってよい物（ブロックを変えない物） */
+const ITEM_USE_ALLOWED = new Set([
+    "minecraft:bow", "minecraft:crossbow", "minecraft:trident", "minecraft:mace", "minecraft:shield",
+    "minecraft:spyglass", "minecraft:goat_horn", "minecraft:ender_pearl", "minecraft:snowball",
+    "minecraft:egg", "minecraft:blue_egg", "minecraft:brown_egg",
+    "minecraft:potion", "minecraft:splash_potion", "minecraft:lingering_potion", "minecraft:experience_bottle",
+    "minecraft:ominous_bottle", "minecraft:wind_charge", "minecraft:fishing_rod",
+    "minecraft:milk_bucket", "minecraft:honey_bottle", "minecraft:totem_of_undying",
+    "minecraft:compass", "minecraft:recovery_compass", "minecraft:lodestone_compass", "minecraft:clock",
+    "minecraft:filled_map", "minecraft:empty_map", "minecraft:firework_rocket",
+    "minecraft:elytra", "minecraft:turtle_helmet", "minecraft:arrow",
+]);
+/** 置く権限が無くても使ってよい物の語尾（武器・防具） */
+const ITEM_USE_ALLOWED_SUFFIX = ["_sword", "_pickaxe", "_helmet", "_chestplate", "_leggings", "_boots"];
+/** cw: のうち、ブロックに使うと何かを変える物 */
+const CW_ITEM_USE_DENIED = new Set([
+    "cw:fertilizer",
+]);
+
+function isItemUseAllowed(itemStack) {
+    const id = itemStack.typeId;
+    // バケツ（液体を置く・すくう）は、名前空間を問わず止める
+    if (id.includes("bucket") && id !== "minecraft:milk_bucket") return false;
+    if (id.startsWith("minecraft:")) {
+        if (ITEM_USE_ALLOWED.has(id)) return true;
+        if (ITEM_USE_ALLOWED_SUFFIX.some((s) => id.endsWith(s))) return true;
+    } else if (id.startsWith("cw:")) {
+        // 自前の物は武器・防具・食べ物・道具が中心。地形を変える物だけ止める
+        return !CW_ITEM_USE_DENIED.has(id);
+    } else if (id.startsWith("trenbankai:")) {
+        // 銃アドオン。地雷はブロックなので playerPlaceBlock 側で止まる
+        return true;
+    }
+    try {
+        if (itemStack.getComponent("minecraft:food")) return true;
+    } catch {
+        // 分からなければ止める側に倒す
+    }
+    // ブロックそのもの（置く操作）は playerPlaceBlock 側で判定する
+    return (itemStack.localizationKey ?? "").startsWith("tile.");
+}
+
+const FACE_OFFSET = {
+    Up: { x: 0, y: 1, z: 0 },
+    Down: { x: 0, y: -1, z: 0 },
+    North: { x: 0, y: 0, z: -1 },
+    South: { x: 0, y: 0, z: 1 },
+    East: { x: 1, y: 0, z: 0 },
+    West: { x: -1, y: 0, z: 0 },
+};
+
+/** 液体や火が入りうるマス（触ったブロックと、触った面の先） */
+function itemUseCells(block, face) {
+    const o = FACE_OFFSET[face];
+    const cells = [{ x: block.x, y: block.y, z: block.z }];
+    if (o) cells.push({ x: block.x + o.x, y: block.y + o.y, z: block.z + o.z });
+    return cells;
+}
+
+/** cells のうち、置く権限が無いチャンクの最初の結果（無ければ undefined） */
+function deniedPlaceCheck(player, cells, dimensionId) {
+    const seen = new Set();
+    for (const c of cells) {
+        const chunkId = Chunk.positionToChunkId(c, dimensionId);
+        if (seen.has(chunkId)) continue;
+        seen.add(chunkId);
+        const check = Chunk.checkPermission(player, chunkId, "place_block");
+        if (!check.allowed) return check;
+    }
+    return undefined;
+}
+
+// 置く権限が無い場所で通した操作の、直前のマスの様子（後で液体や火が増えていたら戻す）
+const itemUseSnapshots = new Map();
+const HAZARD_BLOCKS = new Set([
+    "minecraft:lava", "minecraft:flowing_lava", "minecraft:water", "minecraft:flowing_water",
+    "minecraft:fire", "minecraft:soul_fire", "minecraft:powder_snow",
+]);
+
 world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
     const player = ev.player
-    const chunkId = Chunk.positionToChunkId(ev.block.location, ev.block.dimension.id)
-    const blockId = ev.block.typeId
+    const block = ev.block
+    const dimensionId = block.dimension.id
+    const chunkId = Chunk.positionToChunkId(block.location, dimensionId)
+    const blockId = block.typeId
 
-    const inventory = ev.block.getComponent("minecraft:inventory");
-    let permType = "interact";
+    const inventory = block.getComponent("minecraft:inventory");
+    const usable = !!inventory || Data.usableBlocks.includes(blockId);
 
-    if (!inventory && ((!Data.usableBlocks.includes(blockId) && !player.isSneaking) || player.isSneaking)) return;
-
-    const check = Chunk.checkPermission(player, chunkId, permType);
-    if (!check.allowed) {
-        player.sendMessage({ translate: "cw.chunk.interact", with: [check.countryName] })
-        ev.cancel = true
+    // 入れ物・ドアなどを開ける操作は、今まで通り「触る」権限で見る
+    if (usable && !player.isSneaking) {
+        const check = Chunk.checkPermission(player, chunkId, "interact");
+        if (!check.allowed) {
+            if (ev.isFirstEvent) player.sendMessage({ translate: "cw.chunk.interact", with: [check.countryName] })
+            ev.cancel = true
+        }
+        return;
     }
+
+    // 手に持った物をブロックに使う操作は、触ったマスと面の先のマスで「置く」権限を見る
+    const cells = itemUseCells(block, ev.blockFace);
+    const denied = deniedPlaceCheck(player, cells, dimensionId);
+    if (!denied) return;
+
+    const item = ev.itemStack;
+    if (item && !isItemUseAllowed(item)) {
+        if (ev.isFirstEvent) player.sendMessage({ translate: "cw.chunk.place", with: [denied.countryName] })
+        ev.cancel = true
+        return;
+    }
+
+    // 通した操作でも、後で液体や火が増えていたら戻せるように様子を控える
+    const snapshot = [];
+    for (const c of cells) {
+        try {
+            const b = c.x === block.x && c.y === block.y && c.z === block.z ? block : block.dimension.getBlock(c);
+            if (!b) continue;
+            snapshot.push({ loc: c, typeId: b.typeId, permutation: b.permutation, waterlogged: b.isWaterlogged });
+        } catch {
+            // 読み込まれていないマスは控えない
+        }
+    }
+    itemUseSnapshots.set(player.id, { tick: system.currentTick, dimensionId, cells: snapshot });
+})
+
+/** 控えと比べて、液体・火が増えたマスを元に戻す。戻したマスの数を返す */
+function revertHazards(dimension, snap) {
+    let reverted = 0;
+    for (const s of snap.cells) {
+        let b;
+        try {
+            b = dimension.getBlock(s.loc);
+        } catch {
+            continue;
+        }
+        if (!b) continue;
+        try {
+            if (HAZARD_BLOCKS.has(b.typeId) && b.typeId !== s.typeId) {
+                b.setPermutation(s.permutation);
+                reverted++;
+            } else if (!s.waterlogged && b.isWaterlogged) {
+                b.setWaterlogged(false);
+                reverted++;
+            }
+        } catch {
+            // 戻せないマスは飛ばす
+        }
+    }
+    return reverted;
+}
+
+world.afterEvents.playerInteractWithBlock.subscribe((ev) => {
+    const player = ev.player;
+    const snap = itemUseSnapshots.get(player.id);
+    if (!snap) return;
+    itemUseSnapshots.delete(player.id);
+    if (system.currentTick - snap.tick > 1) return;
+    const dimension = ev.block.dimension;
+    if (dimension.id !== snap.dimensionId) return;
+
+    const report = (n) => {
+        if (n === 0) return;
+        console.warn(`[chunk] 置く権限の無い場所に液体・火が出たので戻しました: ${player.name} ${ev.beforeItemStack?.typeId ?? "-"} ${snap.dimensionId} ${ev.block.x} ${ev.block.y} ${ev.block.z} (${n}マス)`);
+    };
+    report(revertHazards(dimension, snap));
+    // 置かれるのが1tick遅れる場合に備えて、次のtickにもう一度見る
+    system.run(() => {
+        try {
+            report(revertHazards(dimension, snap));
+        } catch {
+            // ディメンションが読めなければ何もしない
+        }
+    });
 })
 
 world.beforeEvents.entityHurt.subscribe((ev) => {
