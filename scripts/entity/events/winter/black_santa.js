@@ -237,6 +237,7 @@ function getAllBattleTargets(boss, maxDistance = 38) {
                 e.typeId === "cw:zodiac_sheep" ||
                 e.typeId === "cw:cookie_man" ||
                 e.typeId === "cw:daruma_boss" ||
+                e.typeId === "cw:fugeki" ||
                 e.typeId === "minecraft:iron_golem"
             ) {
                 res.push(e);

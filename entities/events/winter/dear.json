@@ -847,6 +847,12 @@
                   "subject": "other",
                   "operator": "==",
                   "value": "black_santa"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "fugeki"
                 }
               ]
             },

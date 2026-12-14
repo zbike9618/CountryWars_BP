@@ -262,6 +262,20 @@ function findBossTarget(boss) {
         });
         if (darumaRivals.length > 0) return darumaRivals[0];
 
+        const santaRivals = dim.getEntities({
+            location: loc,
+            maxDistance: 40,
+            families: ["black_santa"]
+        });
+        if (santaRivals.length > 0) return santaRivals[0];
+
+        const fugekiRivals = dim.getEntities({
+            location: loc,
+            maxDistance: 44,
+            families: ["fugeki"]
+        });
+        if (fugekiRivals.length > 0) return fugekiRivals[0];
+
         const survivalPlayers = dim.getPlayers({
             location: loc,
             maxDistance: 30,
