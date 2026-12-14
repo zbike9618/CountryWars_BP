@@ -5,7 +5,8 @@ const WINTER_BOSSES = new Set([
     "cw:zodiac_sheep",
     "cw:cookie_man",
     "cw:daruma_boss",
-    "cw:black_santa"
+    "cw:black_santa",
+    "cw:fugeki"
 ]);
 
 const WINTER_TARGETS = new Set([

@@ -69,6 +69,7 @@ const WINTER_HOSTILE_IDS = new Set([
     "cw:daruma_boss",
     "cw:daruma_core",
     "cw:black_santa",
+    "cw:fugeki",
     "cw:pumpkinman",
     "cw:wolfman",
     "cw:necromancer"
