@@ -7,9 +7,8 @@ const DIMENSIONS = ["overworld", "nether", "the_end"];
 
 // --- 超巨大レイドボスだるま（UIメッセージ・床マーカーなし／本体の予備動作＆実体オブジェクトで回避する設計） ---
 const BOSS_BODY_OUTER_R = 4.6;
-const CENTER_KILL_RADIUS = 5.1;     // 通常時：本体内部〜足元・頭上の安置潰し半径
-const CENTER_STAGGER_RADIUS = 4.2;  // 転倒中：外周からの近接攻撃は許しつつ中央潜り込みは即死級で弾く
-const CENTER_CRUSH_DAMAGE = 120;    // 中央潜り込み時の絶大ダメージ
+const CENTER_KILL_RADIUS = 5.1;     // 通常時：本体内部〜足元・頭上の潜り込み押し出し半径
+const CENTER_STAGGER_RADIUS = 4.2;  // 転倒中：外周からの近接攻撃は許しつつ中央潜り込みは押し出す
 const BAMBOO_DAMAGE_P1 = 42;
 const BAMBOO_DAMAGE_P2 = 50;
 const QUAKE_CORE_DAMAGE = 46;
@@ -268,7 +267,7 @@ function aimYawTowardTarget(boss, data, target, turnFactor = 0.3) {
 }
 
 // ============================================================================
-// 中央潜り込み・頭上乗りの安置対策（本体内部〜中央に入ると絶大ダメージ120＋強制吹き飛ばし！）
+// 中央潜り込み・頭上乗りの安置対策（ダメージ無し・強制吹き飛ばしのみ！）
 // ============================================================================
 
 function tickCenterCorePunish(boss, data, state) {
@@ -278,12 +277,12 @@ function tickCenterCorePunish(boss, data, state) {
     const cz = data.anchorZ;
     const dangerR = state === 22 ? CENTER_STAGGER_RADIUS : CENTER_KILL_RADIUS;
 
-    // 中央足元が常に灼熱で煮えたぎっている視覚演出（床サークルではなく本体内部の熱気）
+    // 中央足元の気流演出
     if (globalTick % 4 === 0) {
         const ang = Math.random() * Math.PI * 2;
         const r = 1.0 + Math.random() * 3.4;
         try {
-            dim.spawnParticle("minecraft:lava_particle", {
+            dim.spawnParticle("minecraft:basic_smoke_particle", {
                 x: cx + Math.cos(ang) * r,
                 y: cy + 0.4 + Math.random() * 2.2,
                 z: cz + Math.sin(ang) * r
@@ -315,29 +314,32 @@ function tickCenterCorePunish(boss, data, state) {
             pushZ = fallbackDir.z;
         }
 
+        // ダメージ・炎上は一切与えず、外周へ強制ノックバックのみ行う（プレイヤー・他ボス両対応、落下ダメージも出ない高さに調整）
+        if (v.typeId === "minecraft:player") {
+            try {
+                v.applyKnockback({ x: pushX * 2.35, z: pushZ * 2.35 }, 0.52);
+            } catch { }
+        } else {
+            try {
+                v.applyImpulse({
+                    x: pushX * 1.95,
+                    y: 0.52,
+                    z: pushZ * 1.95
+                });
+            } catch {
+                try {
+                    v.applyKnockback({ x: pushX * 2.2, z: pushZ * 2.2 }, 0.52);
+                } catch { }
+            }
+        }
+
         try {
-            v.applyDamage(CENTER_CRUSH_DAMAGE, {
-                cause: EntityDamageCause.entityAttack,
-                damagingEntity: boss
-            });
-            v.setOnFire?.(6, true);
-            v.applyImpulse({
-                x: pushX * 1.95,
-                y: 0.72,
-                z: pushZ * 1.95
-            });
             dim.spawnParticle("minecraft:sonic_explosion", {
                 x: v.location.x,
                 y: v.location.y + 1.0,
                 z: v.location.z
             });
-            dim.spawnParticle("minecraft:huge_explosion_emitter", {
-                x: cx + pushX * 2.5,
-                y: cy + 1.5,
-                z: cz + pushZ * 2.5
-            });
-            dim.playSound("mob.warden.sonic_boom", v.location, { volume: 1.8, pitch: 0.65 });
-            dim.playSound("random.explode", v.location, { volume: 1.8, pitch: 0.6 });
+            dim.playSound("mob.warden.sonic_boom", v.location, { volume: 1.4, pitch: 0.75 });
         } catch { }
     }
 }

@@ -26,6 +26,31 @@
         }
       }
     },
+    "component_groups": {
+      "cw:mode_physical": {
+        "minecraft:movement": {
+          "value": 0.39
+        },
+        "minecraft:behavior.move_towards_target": {
+          "priority": 3,
+          "within_radius": 52,
+          "speed_multiplier": 1.36
+        },
+        "minecraft:behavior.look_at_target": {
+          "priority": 4,
+          "look_distance": 52
+        }
+      },
+      "cw:mode_magical": {
+        "minecraft:movement": {
+          "value": 0.33
+        },
+        "minecraft:behavior.look_at_target": {
+          "priority": 3,
+          "look_distance": 52
+        }
+      }
+    },
     "components": {
       "minecraft:type_family": {
         "family": ["winter", "fugeki", "raid_boss", "winter_boss", "boss", "monster", "mob"]
@@ -39,16 +64,29 @@
         "max": 3600
       },
       "minecraft:fire_immune": {},
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          }
+        ]
+      },
       "minecraft:loot": {
         "table": "loot_tables/entity/events/winter/fugeki.json"
       },
       "minecraft:movement": {
-        "value": 0.35
+        "value": 0.36
       },
       "minecraft:movement.basic": {},
       "minecraft:navigation.walk": {
         "can_path_over_water": true,
         "can_break_doors": false
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.5625,
+        "controlled_value": 1.5625,
+        "jump_prevented_value": 0.5625
       },
       "minecraft:jump.static": {},
       "minecraft:behavior.float": {
@@ -100,18 +138,13 @@
           }
         ]
       },
-      "minecraft:behavior.move_towards_target": {
-        "priority": 3,
-        "within_radius": 52,
-        "speed_multiplier": 1.22
-      },
       "minecraft:behavior.random_stroll": {
         "priority": 7,
         "speed_multiplier": 0.85
       },
       "minecraft:behavior.look_at_player": {
         "priority": 8,
-        "look_distance": 24
+        "look_distance": 28
       },
       "minecraft:behavior.random_look_around": {
         "priority": 9
@@ -130,6 +163,29 @@
       },
       "minecraft:knockback_resistance": {
         "value": 1.0
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": ["cw:mode_physical"]
+        }
+      },
+      "cw:set_physical": {
+        "remove": {
+          "component_groups": ["cw:mode_magical"]
+        },
+        "add": {
+          "component_groups": ["cw:mode_physical"]
+        }
+      },
+      "cw:set_magical": {
+        "remove": {
+          "component_groups": ["cw:mode_physical"]
+        },
+        "add": {
+          "component_groups": ["cw:mode_magical"]
+        }
       }
     }
   }

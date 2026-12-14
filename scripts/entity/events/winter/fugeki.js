@@ -1,8 +1,8 @@
 // ボス「巫覡」(cw:fugeki): 四神(朱雀・玄武・白虎・青龍)と黄龍を憑依させて戦う最強ボス
-// - 他の全ボスと相互敵対、trenbankai:/trenbanaki: 無効＆矢以外の飛び道具無効
-// - 大型カスタムパーティクル(巨大魔法陣・拡大衝撃波・天衝く光柱・大型霊球・属性ノヴァ・大型斬撃波)による超ド派手演出＆軽量描画
-// - 全20技＋3回避すべてが異なるギミック・立体判定（ジャンプ回避・しゃがみ回避・ドーナツ安置・回転車輪・安全門の津波・カウンター構え・予告軌跡・時計回りリレー等）を持ち、予兆を見切れば全技回避可能
-// - minecraft:totem_particle 不使用・チャットメッセージ無し・ボス名「巫覡」
+// - 白虎・玄武は「物理格闘主体」：積極的に間合いを詰めて爪撃・牙突・タックル・ボディプレス・掌底・鉄山靠を繰り出す
+// - 朱雀・青龍は「魔法詠唱主体」：ターゲットから下がりながら（引き撃ち・後退設置）火炎魔法・暴風魔法を展開する
+// - 黄龍は物理突進と大神術を併せ持つ最終形態（5技構成）
+// - 大型カスタムパーティクル使用・minecraft:totem_particle 不使用・チャットメッセージ無し・ボス名「巫覡」
 import { world, system, EntityDamageCause, EquipmentSlot, MolangVariableMap } from "@minecraft/server";
 import { Util } from "../../../utils/util.js";
 
@@ -15,13 +15,16 @@ const BOSS_VS_BOSS_MULT = 1.45;
 const KOURYU_HP_RATIO = 0.40;
 const AWAKEN_HP_RATIO = 0.15;
 const AWAKEN_TICKS = 300;
-const ACTION_GAP = 36;
-const KOURYU_GAP = 26;
-const AWAKEN_GAP = 18;
+const ACTION_GAP = 32;
+const KOURYU_GAP = 24;
+const AWAKEN_GAP = 16;
 const TARGET_RANGE = 52;
 
-const EVADE_COOLDOWN_NORMAL = 90;
-const EVADE_COOLDOWN_KOURYU = 60;
+const EVADE_COOLDOWN_NORMAL = 88;
+const EVADE_COOLDOWN_KOURYU = 58;
+
+const MAGICAL_FORMS = new Set(["suzaku", "seiryu"]);
+const PHYSICAL_FORMS = new Set(["byakko", "genbu"]);
 
 const RIVAL_BOSS_TYPES = new Set([
     "cw:dear",
@@ -63,11 +66,10 @@ const FORM_INDEX = {
     kouryu: 4
 };
 
-// 五神＋聖域の鮮烈な発光カラー定義 (particles_add 用 RGB)
 const COLORS = {
     suzaku: { red: 1.0, green: 0.28, blue: 0.06 },   // 紅蓮朱炎
     genbu:  { red: 0.12, green: 0.75, blue: 1.0 },   // 玄冥蒼水
-    earth:  { red: 0.45, green: 0.88, blue: 1.0 },   // 氷岩蒼白
+    earth:  { red: 0.45, green: 0.88, blue: 1.0 },   // 剛岩氷蒼
     byakko: { red: 0.82, green: 0.65, blue: 1.0 },   // 紫電白雷
     seiryu: { red: 0.16, green: 1.0, blue: 0.52 },   // 翠嵐翡翠
     kouryu: { red: 1.0, green: 0.84, blue: 0.18 },   // 天壌黄金
@@ -97,14 +99,7 @@ const alive = (e) => {
     }
 };
 
-const sp = (dim, par, pos, vars = undefined) => {
-    try {
-        if (vars) dim.spawnParticle(par, pos, vars);
-        else dim.spawnParticle(par, pos);
-    } catch { }
-};
-
-// ---- 大型カスタムパーティクル生成ヘルパー (1エミッターで巨大描画するため超軽量＆超ド派手) ----
+// ---- 大型カスタムパーティクル生成ヘルパー ----
 function makeColorMap(color) {
     const m = new MolangVariableMap();
     m.setFloat("variable.has_color", 1);
@@ -112,7 +107,6 @@ function makeColorMap(color) {
     return m;
 }
 
-/** 地面/空中に水平展開する巨大陰陽魔法陣 (cw:fugeki_magic_circle) */
 function fxMagicCircle(dim, pos, radius, color, lifeSec = 0.35, yOffset = 0.12) {
     try {
         const m = makeColorMap(color);
@@ -122,7 +116,6 @@ function fxMagicCircle(dim, pos, radius, color, lifeSec = 0.35, yOffset = 0.12) 
     } catch { }
 }
 
-/** 滑らかに拡大する巨大衝撃波リング (cw:fugeki_shock_ring) */
 function fxShockRing(dim, pos, startR, endR, color, lifeSec = 0.85, yOffset = 0.15) {
     try {
         const m = makeColorMap(color);
@@ -133,14 +126,12 @@ function fxShockRing(dim, pos, startR, endR, color, lifeSec = 0.85, yOffset = 0.
     } catch { }
 }
 
-/** 天を衝く巨大エネルギー光柱 / 竜巻柱 / 雷柱 / 水壁柱 (cw:fugeki_pillar) */
 function fxPillar(dim, groundPos, halfWidth, halfHeight, color, lifeSec = 0.5) {
     try {
         const m = makeColorMap(color);
         m.setFloat("variable.width", halfWidth);
         m.setFloat("variable.height", halfHeight);
         m.setFloat("variable.life", lifeSec);
-        // 根元が groundPos.y に接するよう中心を y + halfHeight * 0.88 に配置
         dim.spawnParticle("cw:fugeki_pillar", {
             x: groundPos.x,
             y: groundPos.y + halfHeight * 0.88,
@@ -149,7 +140,6 @@ function fxPillar(dim, groundPos, halfWidth, halfHeight, color, lifeSec = 0.5) {
     } catch { }
 }
 
-/** 大型発光霊球・レーザーコア (cw:fugeki_orb) */
 function fxOrb(dim, pos, radius, color, lifeSec = 0.25) {
     try {
         const m = makeColorMap(color);
@@ -159,7 +149,6 @@ function fxOrb(dim, pos, radius, color, lifeSec = 0.25) {
     } catch { }
 }
 
-/** 属性カラーの巨大放射爆発ノヴァ (cw:fugeki_nova) */
 function fxNova(dim, pos, orbRadius, speed, color, lifeSec = 0.55) {
     try {
         const m = makeColorMap(color);
@@ -170,7 +159,6 @@ function fxNova(dim, pos, orbRadius, speed, color, lifeSec = 0.55) {
     } catch { }
 }
 
-/** サイズ可変の巨大三日月斬撃エフェクト (cw:fugeki_sweep) */
 function fxSweep(dim, pos, scale = 1.9) {
     try {
         const m = new MolangVariableMap();
@@ -352,7 +340,7 @@ function hit(b, target, mult) {
     } catch { }
 }
 
-function paralyze(target, seconds = 1.8) {
+function paralyze(target, seconds = 1.6) {
     if (!alive(target)) return;
     const ticks = Math.max(20, Math.round(seconds * 20));
     try {
@@ -385,8 +373,88 @@ function push(c, target, power = 1.3, v = 0.42) {
     } catch { }
 }
 
+// ================= 移動・接近・後退（引き撃ち）モーション基盤 =================
+/**
+ * 指定座標へ滑らかに移動（lookTarget を指定すると常に相手の方を向きながら移動する）
+ */
+function dashTo(b, dest, steps, onStep, lookTarget = null) {
+    if (!alive(b)) return;
+    const start = { ...b.location };
+    let i = 0;
+    const id = system.runInterval(() => {
+        if (!alive(b)) {
+            system.clearRun(id);
+            return;
+        }
+        i++;
+        const k = i / steps;
+        const pos = {
+            x: start.x + (dest.x - start.x) * k,
+            y: start.y + (dest.y - start.y) * k,
+            z: start.z + (dest.z - start.z) * k
+        };
+        const faceLoc = (lookTarget && alive(lookTarget))
+            ? lookTarget.location
+            : (lookTarget && typeof lookTarget.x === "number" ? lookTarget : dest);
+        try {
+            b.teleport(pos, { facingLocation: faceLoc });
+        } catch { }
+        onStep?.(pos);
+        if (i >= steps) system.clearRun(id);
+    }, 1);
+}
+
+/**
+ * 【物理フォーム専用】ターゲットの手前 stopDist(m) まで一気に踏み込んで距離を詰める
+ */
+function approachToMelee(b, target, maxDashDist = 9.0, stopDist = 2.6, steps = 5, color = COLORS.byakko) {
+    if (!alive(b) || !alive(target)) return;
+    const g = ground(b);
+    const dx = target.location.x - g.x;
+    const dz = target.location.z - g.z;
+    const curDist = Math.hypot(dx, dz);
+    if (curDist <= stopDist + 0.4) {
+        try { b.teleport(g, { facingLocation: target.location }); } catch { }
+        return;
+    }
+    const moveDist = Math.min(maxDashDist, Math.max(0, curDist - stopDist));
+    const dir = { x: dx / (curDist || 1), z: dz / (curDist || 1) };
+    const dest = findSafeGroundPos(b.dimension, {
+        x: g.x + dir.x * moveDist,
+        y: g.y,
+        z: g.z + dir.z * moveDist
+    }, target.location.y);
+
+    fxShockRing(b.dimension, g, 0.4, 2.4, color, 0.25, 0.15);
+    dashTo(b, dest, steps, (pos) => {
+        fxOrb(b.dimension, { x: pos.x, y: pos.y + 0.9, z: pos.z }, 1.1, color, 0.16);
+    }, target);
+}
+
+/**
+ * 【魔法フォーム専用】ターゲットの方を向いたまま、後方（＋少し斜め）へ滑らかに下がりながら詠唱・引き撃ちする
+ */
+function retreatWhileCasting(b, target, retreatDist = 6.0, steps = 10, color = COLORS.suzaku, sideAngleDeg = null) {
+    if (!alive(b)) return;
+    const g = ground(b);
+    const refLoc = alive(target) ? target.location : { x: g.x + 1, y: g.y, z: g.z };
+    const away = flat(refLoc, g);
+    const tilt = sideAngleDeg !== null ? sideAngleDeg : ((Math.random() < 0.5 ? 1 : -1) * 24);
+    const moveDir = rot(away, tilt);
+    const dest = findSafeGroundPos(b.dimension, {
+        x: g.x + moveDir.x * retreatDist,
+        y: g.y,
+        z: g.z + moveDir.z * retreatDist
+    }, g.y);
+
+    dashTo(b, dest, steps, (pos) => {
+        if (Math.random() < 0.45) {
+            fxOrb(b.dimension, { x: pos.x, y: pos.y + 0.6, z: pos.z }, 0.95, color, 0.2);
+        }
+    }, target ?? refLoc);
+}
+
 // ================= 大型発光予兆＆立体ギミック基盤 =================
-/** 大型発光オーブを連ねた太く鮮明なライン描画 */
 function drawGlowLine(dim, a, bPos, color, orbRadius = 0.85, step = 2.0, yOffset = 0.3, lifeSec = 0.28) {
     const dx = bPos.x - a.x;
     const dy = (bPos.y ?? a.y) - a.y;
@@ -402,7 +470,6 @@ function drawGlowLine(dim, a, bPos, color, orbRadius = 0.85, step = 2.0, yOffset
     }
 }
 
-/** 扇形（前方コーン）の発光予兆描画 */
 function drawSector(dim, c, dir, halfDeg, maxR, color, y = 0.3) {
     const left = rot(dir, -halfDeg);
     const right = rot(dir, halfDeg);
@@ -416,7 +483,6 @@ function drawSector(dim, c, dir, halfDeg, maxR, color, y = 0.3) {
     }
 }
 
-/** 座標固定の巨大魔法陣予兆 → 天衝く大光柱＋ノヴァ大爆発 */
 function fixedCircleAoe(b, c, r, delay, mult, color, onHit, pillarHeight = 6.0) {
     const dim = b.dimension;
     let t = 0;
@@ -446,7 +512,6 @@ function fixedCircleAoe(b, c, r, delay, mult, color, onHit, pillarHeight = 6.0) 
     }, 5);
 }
 
-/** 同心円ドーナツ帯（innerR〜outerRのみ爆発、巨大魔法陣と光柱群で境界が一目瞭然） */
 function donutBandAoe(b, c, innerR, outerR, delay, mult, color, onHit) {
     const dim = b.dimension;
     let t = 0;
@@ -487,11 +552,9 @@ function donutBandAoe(b, c, innerR, outerR, delay, mult, color, onHit) {
     }, 5);
 }
 
-/** ジャンプで飛び越えられる超鮮明な巨大地上衝撃波リング（1エミッターで直径40m級を60fps滑らか描画！） */
 function jumpableWave(b, c, maxR, ticks, mult, color, onHit) {
     const dim = b.dimension;
     const hitSet = new Set();
-    // クライアントGPU側で滑らかに 0.6m → maxR まで拡大する巨大衝撃波リングを1発スポーン
     fxShockRing(dim, c, 0.6, maxR, color, ticks / 20, 0.16);
 
     let t = 0;
@@ -516,7 +579,6 @@ function jumpableWave(b, c, maxR, ticks, mult, color, onHit) {
     }, 1);
 }
 
-/** 大型発光霊球＋オプション斬撃波を飛ばす単発霊弾（当たり判定はシャープで隙間を抜けられる） */
 function bolt(b, origin, dir, o) {
     const {
         speed = 1.15,
@@ -567,41 +629,19 @@ function bolt(b, origin, dir, o) {
     }, 1);
 }
 
-function dashTo(b, dest, steps, onStep) {
-    if (!alive(b)) return;
-    const start = { ...b.location };
-    let i = 0;
-    const id = system.runInterval(() => {
-        if (!alive(b)) {
-            system.clearRun(id);
-            return;
-        }
-        i++;
-        const k = i / steps;
-        const pos = {
-            x: start.x + (dest.x - start.x) * k,
-            y: start.y + (dest.y - start.y) * k,
-            z: start.z + (dest.z - start.z) * k
-        };
-        try {
-            b.teleport(pos, { facingLocation: dest });
-        } catch { }
-        onStep?.(pos);
-        if (i >= steps) system.clearRun(id);
-    }, 1);
-}
-
 const setProp = (b, k, v) => {
     try {
         if (alive(b)) b.setProperty(k, v);
     } catch { }
 };
 
+/** フォーム切替時に見た目プロパティと BP の AI 移動モード（物理接近 vs 魔法引き撃ち）を同期 */
 const syncFormProp = (b, form) => {
     setProp(b, "cw:form", FORM_INDEX[form] ?? 0);
     try {
-        if (alive(b) && b.nameTag) {
-            b.nameTag = "";
+        if (alive(b)) {
+            if (b.nameTag) b.nameTag = "";
+            b.triggerEvent(MAGICAL_FORMS.has(form) ? "cw:set_magical" : "cw:set_physical");
         }
     } catch { }
 };
@@ -621,25 +661,72 @@ function playAnim(b, animId, ticks = 25) {
     });
 }
 
-// ================= 3種類の固有回避行動（超ド派手演出＆見て対処できる反応猶予付き） =================
+/**
+ * 【物理フォーム専用】通常スキル間の近接物理ラッシュ（遠ければ縮地で一気に近づき、近ければ物理裂爪の一撃）
+ */
+function performPhysicalPursuitStrike(b, st, target) {
+    const dim = b.dimension;
+    const g = ground(b);
+    const col = st.form === "genbu" ? COLORS.earth : COLORS.byakko;
+    const dist = Math.hypot(target.location.x - g.x, target.location.z - g.z);
+
+    if (dist > 4.2) {
+        // 一気に相手の間合い(2.6m)まで踏み込む！
+        playAnim(b, ANIM.CLAW_COMBO, 14);
+        try { dim.playSound("item.trident.riptide_2", g, { volume: 0.9, pitch: 1.4 }); } catch { }
+        approachToMelee(b, target, 8.5, 2.5, 5, col);
+        st.busyUntil = system.currentTick + 8;
+        return;
+    }
+
+    // 近接間合い内なら 11tick の振りかぶり予兆のあと前方物理爪撃／剛拳打撃！
+    const lockedDir = flat(g, target.location);
+    playAnim(b, ANIM.CLAW_COMBO, 18);
+    drawSector(dim, g, lockedDir, 52, 4.2, col, 0.3);
+    try { dim.playSound("mob.irongolem.throw", g, { volume: 1.0, pitch: 1.35 }); } catch { }
+
+    after(11, () => {
+        if (!alive(b)) return;
+        const curG = ground(b);
+        const tip = { x: curG.x + lockedDir.x * 2.3, y: curG.y + 1.1, z: curG.z + lockedDir.z * 2.3 };
+        fxSweep(dim, tip, 2.2);
+        try { dim.playSound("mob.player.attack.strong", tip, { volume: 1.2, pitch: 1.15 }); } catch { }
+
+        const cosHalf = Math.cos((55 * Math.PI) / 180);
+        for (const v of near(dim, curG, 4.3, b)) {
+            const dv = flat(curG, v.location);
+            if (dv.x * lockedDir.x + dv.z * lockedDir.z >= cosHalf && Math.abs(v.location.y - curG.y) < 2.8) {
+                hit(b, v, 1.25);
+                push(curG, v, st.form === "genbu" ? 1.55 : 1.05, 0.35);
+            }
+        }
+    });
+
+    st.busyUntil = system.currentTick + 18;
+}
+
+// ================= 3種類の固有回避行動（フォームの物理接近／魔法後退に合わせて間合い制御） =================
 const EVASION_MOVES = [
-    // 1. 【霊符転身・残影爆札】: 斜め側面7.5mへ転身し、元の位置に直径9mの紅蓮呪符魔法陣(1.2秒後大火柱爆発)を残す
-    (b, attacker) => {
+    // 1. 【霊符転身・残影爆札】: 元の位置に時限爆札を残しつつ、魔法時は大きく後方退避(8.2m)・物理時は相手の斜め前側面へ回り込み接近！
+    (b, attacker, form) => {
         const dim = b.dimension;
         const oldPos = ground(b);
         const refLoc = alive(attacker) ? attacker.location : { x: oldPos.x + 1, y: oldPos.y, z: oldPos.z };
-        const away = flat(refLoc, oldPos);
         const sideSign = Math.random() < 0.5 ? 1 : -1;
-        const stepDir = rot(away, sideSign * 65);
 
-        const desired = {
-            x: oldPos.x + stepDir.x * 7.5,
-            y: oldPos.y,
-            z: oldPos.z + stepDir.z * 7.5
-        };
+        let desired;
+        if (MAGICAL_FORMS.has(form)) {
+            const away = flat(refLoc, oldPos);
+            const backStep = rot(away, sideSign * 32);
+            desired = { x: oldPos.x + backStep.x * 8.2, y: oldPos.y, z: oldPos.z + backStep.z * 8.2 };
+        } else {
+            // 物理フォームは逃げずに相手の側面3.2mへ鋭くステップイン！
+            const flank = rot(flat(refLoc, oldPos), sideSign * 85);
+            desired = { x: refLoc.x + flank.x * 3.2, y: refLoc.y, z: refLoc.z + flank.z * 3.2 };
+        }
         const safeDest = findSafeGroundPos(dim, desired, oldPos.y);
 
-        fixedCircleAoe(b, oldPos, 4.5, 24, 1.5, COLORS.suzaku, (v) => {
+        fixedCircleAoe(b, oldPos, 4.5, 24, 1.5, COLORS[form] ?? COLORS.suzaku, (v) => {
             burn(v, 4);
             push(oldPos, v, 1.3, 0.45);
         }, 6.5);
@@ -648,13 +735,12 @@ const EVASION_MOVES = [
         try {
             dim.playSound("mob.endermen.portal", oldPos, { volume: 1.05, pitch: 1.45 });
             b.teleport(safeDest, { facingLocation: refLoc });
-            fxMagicCircle(dim, safeDest, 2.8, COLORS.kouryu, 0.45, 0.15);
-            fxPillar(dim, safeDest, 1.4, 3.8, COLORS.kouryu, 0.4);
+            fxMagicCircle(dim, safeDest, 2.8, COLORS[form] ?? COLORS.kouryu, 0.4, 0.15);
         } catch { }
         return 22;
     },
 
-    // 2. 【縮地神足・背水閃】: 雷柱を残して相手の背後3.4mへ回り込み、0.75秒の紫電扇形予兆のあと特大雷爪斬撃！
+    // 2. 【縮地神足・背水閃】: 相手の背後3.2mへ瞬時に詰め寄り、0.75秒の扇形予兆のあと特大物理爪撃カウンター！
     (b, attacker) => {
         const dim = b.dimension;
         const oldPos = ground(b);
@@ -663,9 +749,9 @@ const EVASION_MOVES = [
         const tLoc = { ...attacker.location };
         const behindDir = flat(oldPos, tLoc);
         const desired = {
-            x: tLoc.x + behindDir.x * 3.4,
+            x: tLoc.x + behindDir.x * 3.2,
             y: tLoc.y,
-            z: tLoc.z + behindDir.z * 3.4
+            z: tLoc.z + behindDir.z * 3.2
         };
         const safeDest = findSafeGroundPos(dim, desired, tLoc.y);
         const lockedSlashDir = flat(safeDest, tLoc);
@@ -708,7 +794,7 @@ const EVASION_MOVES = [
         return 28;
     },
 
-    // 3. 【昇天霊翔・空蝉五光陣】: 光柱と衝撃波で後方上空へ飛翔し、空中に巨大な黄金魔法陣を展開して5色の大型属性霊球を扇状射撃！
+    // 3. 【昇天霊翔・空蝉五光陣】: 後方上空へ大きく引き飛びながら空中魔法陣を展開し、5色の大型属性霊球を引き撃ち扇状射撃！
     (b, attacker) => {
         const dim = b.dimension;
         const oldPos = ground(b);
@@ -725,9 +811,9 @@ const EVASION_MOVES = [
         }
 
         const landDesired = {
-            x: oldPos.x + backDir.x * 7.0,
+            x: oldPos.x + backDir.x * 8.0,
             y: oldPos.y,
-            z: oldPos.z + backDir.z * 7.0
+            z: oldPos.z + backDir.z * 8.0
         };
         const safeLand = findSafeGroundPos(dim, landDesired, oldPos.y);
         const airPos = {
@@ -737,7 +823,7 @@ const EVASION_MOVES = [
         };
 
         playAnim(b, ANIM.LEAP_SLAM, 28);
-        dashTo(b, airPos, 5, (p) => fxOrb(dim, p, 1.3, COLORS.kouryu, 0.2));
+        dashTo(b, airPos, 5, (p) => fxOrb(dim, p, 1.3, COLORS.kouryu, 0.2), attacker ?? refLoc);
 
         after(6, () => {
             if (alive(b)) fxMagicCircle(dim, b.location, 3.8, COLORS.kouryu, 0.45, 0.05);
@@ -750,13 +836,7 @@ const EVASION_MOVES = [
             const hDir = flat(origin, aimLoc);
             const distH = Math.hypot(aimLoc.x - origin.x, aimLoc.z - origin.z) || 10;
             const dy = ((aimLoc.y + 0.9) - origin.y) / distH;
-            const elemColors = [
-                COLORS.suzaku,
-                COLORS.genbu,
-                COLORS.byakko,
-                COLORS.seiryu,
-                COLORS.kouryu
-            ];
+            const elemColors = [COLORS.suzaku, COLORS.genbu, COLORS.byakko, COLORS.seiryu, COLORS.kouryu];
             [-36, -18, 0, 18, 36].forEach((ang, idx) => {
                 const hd = rot(hDir, ang);
                 bolt(b, origin, { x: hd.x, y: Math.max(-0.55, Math.min(0.2, dy)), z: hd.z }, {
@@ -774,7 +854,7 @@ const EVASION_MOVES = [
         });
 
         after(20, () => {
-            if (alive(b)) dashTo(b, safeLand, 5);
+            if (alive(b)) dashTo(b, safeLand, 5, null, attacker ?? refLoc);
         });
         return 28;
     }
@@ -788,13 +868,21 @@ function triggerEvasion(b, st, attacker) {
     if (!st.evadeQueue || st.evadeQueue.length === 0) {
         st.evadeQueue = shuffle([0, 1, 2]);
     }
-    const evadeIdx = st.evadeQueue.shift();
+    // 魔法フォーム時は敵の背後へ密着する背水閃(1)より後退引き撃ち回避(0, 2)を優先し、物理フォーム時は接近反撃(0, 1)を優先
+    let evadeIdx = st.evadeQueue[0];
+    if (MAGICAL_FORMS.has(st.form) && evadeIdx === 1 && st.evadeQueue.length > 1) {
+        st.evadeQueue.push(st.evadeQueue.shift());
+    } else if (PHYSICAL_FORMS.has(st.form) && evadeIdx === 2 && st.evadeQueue.length > 1) {
+        st.evadeQueue.push(st.evadeQueue.shift());
+    }
+    evadeIdx = st.evadeQueue.shift();
+
     const cd = st.form === "kouryu" ? EVADE_COOLDOWN_KOURYU : EVADE_COOLDOWN_NORMAL;
     st.evadeCooldownUntil = now + cd;
 
     let evadeDur = 24;
     try {
-        evadeDur = EVASION_MOVES[evadeIdx](b, attacker) || 24;
+        evadeDur = EVASION_MOVES[evadeIdx](b, attacker, st.form) || 24;
     } catch (e) {
         console.warn(`[cw:fugeki] evasion error #${evadeIdx}: ${e}`);
     }
@@ -804,224 +892,206 @@ function triggerEvasion(b, st, attacker) {
     return true;
 }
 
-// ================= 全20技（超ド派手な大型パーティクル × 全技固有ギミック） =================
+// ================= 全21技（物理接近型：白虎・玄武 ／ 魔法引き撃ち型：朱雀・青龍 ／ 統合型：黄龍） =================
 const PATTERNS = {
     // =========================================================================
-    // 朱雀 (紅蓮朱炎: ブーメラン巨炎球・急降下火柱カーペット・イン→アウト大魔法陣・巨大十字火車)
+    // 【魔法・後退引き撃ち】朱雀 (ターゲットから下がりながら放つ紅蓮火炎魔術)
     // =========================================================================
     suzaku: [
-        // 1. 【帰還羽撃】: 直径3.4mの大型紅蓮火球3発が24m飛んで魔法陣を展開して静止したあと、巫覡のもとへブーメラン帰還！
+        // 1. 【後退詠唱・帰還鳳凰羽】: 相手から6m後方へ滑り下がりながら3発の巨大紅蓮火球(-34°,0°,+34°)を放ち、26m先からブーメラン帰還させる
         (b, t) => {
-            playAnim(b, ANIM.CAST_BOLT, 20);
             const dim = b.dimension;
-            const startOrigin = chest(b);
-            const base = flat(b.location, t.location);
-            fxMagicCircle(dim, ground(b), 3.6, COLORS.suzaku, 0.45);
-            try { dim.playSound("mob.blaze.shoot", startOrigin, { volume: 1.15, pitch: 1.15 }); } catch { }
+            playAnim(b, ANIM.CAST_BOLT, 22);
+            fxMagicCircle(dim, ground(b), 3.6, COLORS.suzaku, 0.4);
+            // 下がりながら詠唱！
+            retreatWhileCasting(b, t, 6.0, 9, COLORS.suzaku);
 
-            for (const ang of [-34, 0, 34]) {
-                const dir = rot(base, ang);
-                let dist = 0;
-                let phase = "out";
-                let hoverTicks = 0;
-                let featherPos = { ...startOrigin };
-                const hitOut = new Set();
-                const hitBack = new Set();
+            after(5, () => {
+                if (!alive(b)) return;
+                const startOrigin = chest(b);
+                const aimPos = alive(t) ? t.location : { x: startOrigin.x + 1, y: startOrigin.y, z: startOrigin.z };
+                const base = flat(b.location, aimPos);
+                try { dim.playSound("mob.blaze.shoot", startOrigin, { volume: 1.2, pitch: 1.15 }); } catch { }
 
-                const id = system.runInterval(() => {
-                    if (!alive(b)) {
-                        system.clearRun(id);
-                        return;
-                    }
-                    if (phase === "out") {
-                        dist += 1.2;
-                        featherPos = {
-                            x: startOrigin.x + dir.x * dist,
-                            y: startOrigin.y,
-                            z: startOrigin.z + dir.z * dist
-                        };
-                        fxOrb(dim, featherPos, 1.7, COLORS.suzaku, 0.22);
-                        for (const v of near(dim, featherPos, 1.25, b)) {
-                            if (hitOut.has(v.id)) continue;
-                            if (Math.hypot(v.location.x - featherPos.x, v.location.z - featherPos.z) <= 1.15) {
-                                hitOut.add(v.id);
-                                hit(b, v, 1.25);
-                                burn(v, 4);
-                                fxNova(dim, featherPos, 1.3, 10, COLORS.suzaku, 0.35);
-                            }
-                        }
-                        if (dist >= 24) phase = "hover";
-                    } else if (phase === "hover") {
-                        hoverTicks++;
-                        if (hoverTicks % 3 === 1) {
-                            fxOrb(dim, featherPos, 2.2, COLORS.suzaku, 0.25);
-                            fxMagicCircle(dim, { x: featherPos.x, y: featherPos.y - 1.0, z: featherPos.z }, 2.2, COLORS.suzaku, 0.25);
-                        }
-                        if (hoverTicks >= 12) {
-                            phase = "back";
-                            try { dim.playSound("mob.blaze.shoot", featherPos, { volume: 0.95, pitch: 1.5 }); } catch { }
-                        }
-                    } else {
-                        const returnGoal = chest(b);
-                        const dx = returnGoal.x - featherPos.x;
-                        const dy = returnGoal.y - featherPos.y;
-                        const dz = returnGoal.z - featherPos.z;
-                        const rem = Math.hypot(dx, dy, dz);
-                        if (rem <= 1.6) {
+                for (const ang of [-34, 0, 34]) {
+                    const dir = rot(base, ang);
+                    let dist = 0;
+                    let phase = "out";
+                    let hoverTicks = 0;
+                    let featherPos = { ...startOrigin };
+                    const hitOut = new Set();
+                    const hitBack = new Set();
+
+                    const id = system.runInterval(() => {
+                        if (!alive(b)) {
                             system.clearRun(id);
                             return;
                         }
-                        const step = 1.25;
-                        featherPos = {
-                            x: featherPos.x + (dx / rem) * step,
-                            y: featherPos.y + (dy / rem) * step,
-                            z: featherPos.z + (dz / rem) * step
-                        };
-                        fxOrb(dim, featherPos, 1.75, COLORS.suzaku, 0.22);
-                        for (const v of near(dim, featherPos, 1.25, b)) {
-                            if (hitBack.has(v.id)) continue;
-                            if (Math.hypot(v.location.x - featherPos.x, v.location.z - featherPos.z) <= 1.15) {
-                                hitBack.add(v.id);
-                                hit(b, v, 1.35);
-                                burn(v, 4);
-                                fxNova(dim, featherPos, 1.4, 11, COLORS.suzaku, 0.35);
+                        if (phase === "out") {
+                            dist += 1.25;
+                            featherPos = {
+                                x: startOrigin.x + dir.x * dist,
+                                y: startOrigin.y,
+                                z: startOrigin.z + dir.z * dist
+                            };
+                            fxOrb(dim, featherPos, 1.75, COLORS.suzaku, 0.22);
+                            for (const v of near(dim, featherPos, 1.25, b)) {
+                                if (hitOut.has(v.id)) continue;
+                                if (Math.hypot(v.location.x - featherPos.x, v.location.z - featherPos.z) <= 1.15) {
+                                    hitOut.add(v.id);
+                                    hit(b, v, 1.25);
+                                    burn(v, 4);
+                                    fxNova(dim, featherPos, 1.3, 10, COLORS.suzaku, 0.35);
+                                }
+                            }
+                            if (dist >= 26) phase = "hover";
+                        } else if (phase === "hover") {
+                            hoverTicks++;
+                            if (hoverTicks % 3 === 1) {
+                                fxOrb(dim, featherPos, 2.2, COLORS.suzaku, 0.25);
+                                fxMagicCircle(dim, { x: featherPos.x, y: featherPos.y - 1.0, z: featherPos.z }, 2.2, COLORS.suzaku, 0.25);
+                            }
+                            if (hoverTicks >= 12) {
+                                phase = "back";
+                                try { dim.playSound("mob.blaze.shoot", featherPos, { volume: 0.95, pitch: 1.5 }); } catch { }
+                            }
+                        } else {
+                            const returnGoal = chest(b);
+                            const dx = returnGoal.x - featherPos.x;
+                            const dy = returnGoal.y - featherPos.y;
+                            const dz = returnGoal.z - featherPos.z;
+                            const rem = Math.hypot(dx, dy, dz);
+                            if (rem <= 1.6) {
+                                system.clearRun(id);
+                                return;
+                            }
+                            const step = 1.25;
+                            featherPos = {
+                                x: featherPos.x + (dx / rem) * step,
+                                y: featherPos.y + (dy / rem) * step,
+                                z: featherPos.z + (dz / rem) * step
+                            };
+                            fxOrb(dim, featherPos, 1.75, COLORS.suzaku, 0.22);
+                            for (const v of near(dim, featherPos, 1.25, b)) {
+                                if (hitBack.has(v.id)) continue;
+                                if (Math.hypot(v.location.x - featherPos.x, v.location.z - featherPos.z) <= 1.15) {
+                                    hitBack.add(v.id);
+                                    hit(b, v, 1.35);
+                                    burn(v, 4);
+                                    fxNova(dim, featherPos, 1.4, 11, COLORS.suzaku, 0.35);
+                                }
                             }
                         }
-                    }
-                }, 1);
-            }
-            return 56;
-        },
-
-        // 2. 【鳳翼滑空・焦土の滑走路】: 火柱とともに上空へ舞い上がり、赤い発光滑走路を予告→巨大炎オーラを纏って急降下し火柱の帯を残す！
-        (b, t) => {
-            const dim = b.dimension;
-            const startGround = ground(b);
-            const runDir = flat(startGround, t.location);
-            const endDesired = {
-                x: startGround.x + runDir.x * 22,
-                y: startGround.y,
-                z: startGround.z + runDir.z * 22
-            };
-            const endGround = findSafeGroundPos(dim, endDesired, startGround.y);
-            const airStart = { x: startGround.x, y: startGround.y + 6.2, z: startGround.z };
-            const sideVec = { x: -runDir.z, z: runDir.x };
-
-            playAnim(b, ANIM.LEAP_SLAM, 42);
-            fxPillar(dim, startGround, 2.2, 6.5, COLORS.suzaku, 0.5);
-            dashTo(b, airStart, 6, (p) => fxOrb(dim, p, 2.0, COLORS.suzaku, 0.25));
-            try { dim.playSound("mob.enderdragon.flap", startGround, { volume: 1.35, pitch: 1.2 }); } catch { }
-
-            for (const tk of [4, 9, 14, 19]) {
-                after(tk, () => {
-                    if (!alive(b)) return;
-                    fxOrb(dim, chest(b), 2.5, COLORS.suzaku, 0.3);
-                    const leftA = { x: startGround.x + sideVec.x * 1.3, y: startGround.y, z: startGround.z + sideVec.z * 1.3 };
-                    const leftB = { x: endGround.x + sideVec.x * 1.3, y: endGround.y, z: endGround.z + sideVec.z * 1.3 };
-                    const rightA = { x: startGround.x - sideVec.x * 1.3, y: startGround.y, z: startGround.z - sideVec.z * 1.3 };
-                    const rightB = { x: endGround.x - sideVec.x * 1.3, y: endGround.y, z: endGround.z - sideVec.z * 1.3 };
-                    drawGlowLine(dim, leftA, leftB, COLORS.suzaku, 0.75, 2.4, 0.22, 0.28);
-                    drawGlowLine(dim, rightA, rightB, COLORS.suzaku, 0.75, 2.4, 0.22, 0.28);
-                });
-            }
-
-            after(22, () => {
-                if (!alive(b)) return;
-                try { dim.playSound("mob.blaze.shoot", b.location, { volume: 1.35, pitch: 0.8 }); } catch { }
-                const diveHits = new Set();
-                let stepIdx = 0;
-                dashTo(b, endGround, 10, (pos) => {
-                    stepIdx++;
-                    fxOrb(dim, pos, 2.8, COLORS.suzaku, 0.32);
-                    if (stepIdx % 2 === 0) {
-                        fxPillar(dim, { x: pos.x, y: startGround.y, z: pos.z }, 1.5, 4.2, COLORS.suzaku, 0.45);
-                    }
-                    for (const v of near(dim, pos, 2.2, b)) {
-                        if (diveHits.has(v.id)) continue;
-                        diveHits.add(v.id);
-                        hit(b, v, 1.85);
-                        burn(v, 5);
-                    }
-                });
-
-                after(10, () => {
-                    if (alive(b)) {
-                        fxNova(dim, { x: endGround.x, y: endGround.y + 1.2, z: endGround.z }, 2.2, 16, COLORS.suzaku, 0.55);
-                        fxShockRing(dim, endGround, 0.6, 5.5, COLORS.suzaku, 0.4, 0.2);
-                    }
-                });
-
-                let burnElapsed = 0;
-                const carpetId = system.runInterval(() => {
-                    if (!alive(b)) {
-                        system.clearRun(carpetId);
-                        return;
-                    }
-                    burnElapsed += 10;
-                    for (let k = 0.1; k <= 0.95; k += 0.2) {
-                        fxPillar(dim, {
-                            x: startGround.x + (endGround.x - startGround.x) * k,
-                            y: startGround.y,
-                            z: startGround.z + (endGround.z - startGround.z) * k
-                        }, 1.2, 2.4, COLORS.suzaku, 0.5);
-                    }
-                    for (const v of near(dim, {
-                        x: (startGround.x + endGround.x) * 0.5,
-                        y: startGround.y,
-                        z: (startGround.z + endGround.z) * 0.5
-                    }, 14, b)) {
-                        const segD = distToSegment2D(v.location.x, v.location.z, startGround.x, startGround.z, endGround.x, endGround.z);
-                        if (segD <= 1.35 && Math.abs(v.location.y - startGround.y) < 1.8) {
-                            hit(b, v, 0.65);
-                            burn(v, 3);
-                        }
-                    }
-                    if (burnElapsed >= 70) system.clearRun(carpetId);
-                }, 10);
-            });
-            return 52;
-        },
-
-        // 3. 【紅蓮輪廻】: 直径34mの超巨大紅蓮魔法陣ドーナツ爆発（内側5.4m聖域リング内が安置）→ 続いて内側直径13.2mが大火柱爆発！
-        (b) => {
-            const c = ground(b);
-            playAnim(b, ANIM.CAST_SKY, 24);
-            try { b.dimension.playSound("mob.blaze.breathe", c, { volume: 1.25, pitch: 0.85 }); } catch { }
-
-            donutBandAoe(b, c, 5.4, 17.0, 25, 1.75, COLORS.suzaku, (v) => {
-                burn(v, 5);
-                push(c, v, 1.1, 0.45);
-            });
-
-            after(27, () => {
-                if (!alive(b)) return;
-                playAnim(b, ANIM.SHOCKWAVE, 22);
-                fixedCircleAoe(b, c, 6.6, 22, 1.85, COLORS.suzaku, (v) => {
-                    burn(v, 5);
-                    push(c, v, 1.5, 0.55);
-                }, 8.5);
+                    }, 1);
+                }
             });
             return 58;
         },
 
-        // 4. 【十字火車】: 足元に巨大魔法陣＆火柱を立て、直径2.6mの巨大火炎球が連なる4本の極太炎車輪がゆっくり回転！
-        (b) => {
+        // 2. 【退避連弾・紅蓮天火陣】: 斜め後方へ2段階下がりながら2連扇状火炎弾を引き撃ちし、同時にターゲット位置へ巨大紅蓮火柱魔法陣を展開！
+        (b, t) => {
             const dim = b.dimension;
-            const c = ground(b);
-            const armLen = 19;
+            playAnim(b, ANIM.CAST_SKY, 34);
+
+            // ロック座標に直径9.6mの巨大火柱魔法陣(24tick予兆)
+            const lockedSpot = findSafeGroundPos(dim, { ...t.location }, b.location.y);
+            fixedCircleAoe(b, lockedSpot, 4.8, 24, 1.75, COLORS.suzaku, (v) => {
+                burn(v, 5);
+                push(lockedSpot, v, 1.3, 0.55);
+            }, 8.5);
+
+            // 1段目の後退＋3方向引き撃ち火球
+            retreatWhileCasting(b, t, 5.5, 8, COLORS.suzaku, 28);
+            after(6, () => {
+                if (!alive(b) || !alive(t)) return;
+                playAnim(b, ANIM.CAST_BOLT, 16);
+                const o = chest(b);
+                const base = flat(o, t.location);
+                try { dim.playSound("mob.blaze.shoot", o, { volume: 1.15, pitch: 1.1 }); } catch { }
+                for (const ang of [-24, 0, 24]) {
+                    bolt(b, o, rot(base, ang), {
+                        speed: 1.2,
+                        range: 34,
+                        radius: 1.05,
+                        visualRadius: 1.75,
+                        mult: 1.2,
+                        color: COLORS.suzaku,
+                        onHit: (v) => burn(v, 4)
+                    });
+                }
+            });
+
+            // 2段目の逆斜め後退＋2方向挟み撃ち火球
+            after(18, () => {
+                if (!alive(b) || !alive(t)) return;
+                retreatWhileCasting(b, t, 5.0, 8, COLORS.suzaku, -32);
+                playAnim(b, ANIM.CAST_BOLT, 16);
+                const o = chest(b);
+                const base = flat(o, t.location);
+                try { dim.playSound("mob.blaze.shoot", o, { volume: 1.15, pitch: 1.3 }); } catch { }
+                for (const ang of [-13, 13]) {
+                    bolt(b, o, rot(base, ang), {
+                        speed: 1.25,
+                        range: 36,
+                        radius: 1.1,
+                        visualRadius: 1.85,
+                        mult: 1.25,
+                        color: COLORS.suzaku,
+                        onHit: (v) => burn(v, 4)
+                    });
+                }
+            });
+            return 48;
+        },
+
+        // 3. 【後退展開・紅蓮輪廻二重陣】: 後方へ5m下がった位置を中心に、直径34m外周ドーナツ爆発(懐5.4m安置) → 内側6.6m大爆発！
+        (b, t) => {
+            playAnim(b, ANIM.CAST_SKY, 26);
+            retreatWhileCasting(b, t, 5.0, 7, COLORS.suzaku, 0);
+
+            after(8, () => {
+                if (!alive(b)) return;
+                const c = ground(b);
+                try { b.dimension.playSound("mob.blaze.breathe", c, { volume: 1.25, pitch: 0.85 }); } catch { }
+
+                donutBandAoe(b, c, 5.4, 17.0, 25, 1.75, COLORS.suzaku, (v) => {
+                    burn(v, 5);
+                    push(c, v, 1.1, 0.45);
+                });
+
+                after(27, () => {
+                    if (!alive(b)) return;
+                    playAnim(b, ANIM.SHOCKWAVE, 22);
+                    fixedCircleAoe(b, c, 6.6, 22, 1.85, COLORS.suzaku, (v) => {
+                        burn(v, 5);
+                        push(c, v, 1.5, 0.55);
+                    }, 8.5);
+                });
+            });
+            return 64;
+        },
+
+        // 4. 【置き陣退避・十字火車】: 元いた位置に回転する巨大十字4本火炎レーザー陣を設置して追撃を阻みつつ、自身は7.5m後方へ下がって遠距離火球を撃つ！
+        (b, t) => {
+            const dim = b.dimension;
+            const wheelCenter = ground(b);
+            const armLen = 18;
             const armHalfWidth = 0.9;
             let baseDeg = Math.floor(Math.random() * 90);
 
-            playAnim(b, ANIM.BEAM, 64);
-            try { dim.playSound("mob.blaze.breathe", c, { volume: 1.25, pitch: 1.1 }); } catch { }
+            playAnim(b, ANIM.BEAM, 30);
+            try { dim.playSound("mob.blaze.breathe", wheelCenter, { volume: 1.25, pitch: 1.1 }); } catch { }
+
+            // 魔法陣をその場に置いて自身は後方へ7.5m退避！
+            retreatWhileCasting(b, t, 7.5, 10, COLORS.suzaku);
 
             for (const tk of [1, 6, 11, 16]) {
                 after(tk, () => {
                     if (!alive(b)) return;
-                    fxMagicCircle(dim, c, 5.0, COLORS.suzaku, 0.3, 0.15);
+                    fxMagicCircle(dim, wheelCenter, 5.0, COLORS.suzaku, 0.3, 0.15);
                     for (const offset of [0, 90, 180, 270]) {
                         const d = rot({ x: 1, z: 0 }, baseDeg + offset);
-                        drawGlowLine(dim, c, { x: c.x + d.x * armLen, y: c.y, z: c.z + d.z * armLen }, COLORS.suzaku, 0.8, 2.8, 0.75, 0.26);
+                        drawGlowLine(dim, wheelCenter, { x: wheelCenter.x + d.x * armLen, y: wheelCenter.y, z: wheelCenter.z + d.z * armLen }, COLORS.suzaku, 0.8, 2.8, 0.75, 0.26);
                     }
                 });
             }
@@ -1035,176 +1105,204 @@ const PATTERNS = {
                     }
                     step++;
                     baseDeg += 7.5;
-                    fxPillar(dim, c, 1.6, 5.0, COLORS.suzaku, 0.26);
-                    fxMagicCircle(dim, c, 4.5, COLORS.suzaku, 0.26, 0.15);
-                    const candidates = near(dim, c, armLen + 1, b);
+                    fxPillar(dim, wheelCenter, 1.5, 4.8, COLORS.suzaku, 0.26);
+                    fxMagicCircle(dim, wheelCenter, 4.4, COLORS.suzaku, 0.26, 0.15);
+                    const candidates = near(dim, wheelCenter, armLen + 1, b);
 
                     for (const offset of [0, 90, 180, 270]) {
                         const d = rot({ x: 1, z: 0 }, baseDeg + offset);
-                        const endP = { x: c.x + d.x * armLen, y: c.y, z: c.z + d.z * armLen };
-                        drawGlowLine(dim, c, endP, COLORS.suzaku, 1.35, 2.4, 0.9, 0.24);
+                        const endP = { x: wheelCenter.x + d.x * armLen, y: wheelCenter.y, z: wheelCenter.z + d.z * armLen };
+                        drawGlowLine(dim, wheelCenter, endP, COLORS.suzaku, 1.35, 2.4, 0.9, 0.24);
 
                         for (const v of candidates) {
-                            const segD = distToSegment2D(v.location.x, v.location.z, c.x, c.z, endP.x, endP.z);
-                            if (segD <= armHalfWidth && Math.abs(v.location.y - c.y) < 2.6) {
+                            const segD = distToSegment2D(v.location.x, v.location.z, wheelCenter.x, wheelCenter.z, endP.x, endP.z);
+                            if (segD <= armHalfWidth && Math.abs(v.location.y - wheelCenter.y) < 2.6) {
                                 hit(b, v, 0.85);
                                 burn(v, 3);
                             }
                         }
                     }
                     if (step % 3 === 1) {
-                        try { dim.playSound("mob.blaze.shoot", c, { volume: 0.8, pitch: 1.25 }); } catch { }
+                        try { dim.playSound("mob.blaze.shoot", wheelCenter, { volume: 0.8, pitch: 1.25 }); } catch { }
                     }
                     if (step >= 12) system.clearRun(wheelId);
                 }, 4);
             });
-            return 74;
+            return 72;
         }
     ],
 
     // =========================================================================
-    // 玄武 (玄冥蒼水: 直径40mジャンプ回避衝撃波・三段巨大魔法陣圧縮・高さ7m大津波＆聖域門・水鏡ドーム)
+    // 【物理・重量接近格闘】玄武 (間合いを詰めて重甲タックル・跳躍ボディプレス・踏み込み剛掌底・前進鉄山靠)
     // =========================================================================
     genbu: [
-        // 1. 【地裂三連震】: 足元に大氷岩柱を叩きつけ、直径40mまで滑らかに広がる超鮮明な地上衝撃波リングを3連発（ジャンプで飛び越え！）
-        (b) => {
-            const c = ground(b);
-            playAnim(b, ANIM.SHOCKWAVE, 24);
-            fxMagicCircle(b.dimension, c, 4.8, COLORS.earth, 0.7, 0.15);
-            try { b.dimension.playSound("block.bell.hit", c, { volume: 1.15, pitch: 0.7 }); } catch { }
-
-            for (let i = 0; i < 3; i++) {
-                after(16 + i * 20, () => {
-                    if (!alive(b)) return;
-                    playAnim(b, ANIM.SHOCKWAVE, 16);
-                    fxPillar(b.dimension, c, 2.2, 5.0, COLORS.earth, 0.38);
-                    try { b.dimension.playSound("item.mace.smash_ground_heavy", c, { volume: 1.3, pitch: 0.8 + i * 0.1 }); } catch { }
-                    jumpableWave(b, c, 20.0, 24, 1.55, COLORS.earth, (v) => {
-                        push(c, v, 0.85, 0.55);
-                    });
-                });
-            }
-            return 84;
-        },
-
-        // 2. 【玄岩三段封鎖】: 外輪(直径34m) → 中輪(直径23m) → 中心(直径11.6m) の巨大蒼魔法陣＆大光柱が順番に迫る！
-        (b) => {
-            const c = ground(b);
-            playAnim(b, ANIM.CAST_SKY, 30);
-
-            donutBandAoe(b, c, 11.5, 17.0, 22, 1.6, COLORS.genbu, (v) => push(c, v, 0.8, 0.5));
-            after(18, () => {
-                if (!alive(b)) return;
-                donutBandAoe(b, c, 5.8, 11.5, 22, 1.65, COLORS.genbu, (v) => push(c, v, 0.8, 0.5));
-            });
-            after(36, () => {
-                if (!alive(b)) return;
-                playAnim(b, ANIM.SHOCKWAVE, 22);
-                fixedCircleAoe(b, c, 5.8, 22, 1.8, COLORS.genbu, (v) => push(c, v, 1.3, 0.65), 8.0);
-            });
-            return 66;
-        },
-
-        // 3. 【玄冥大津波】: 高さ7m×横幅24mの巨大な蒼水光柱の壁が前進！開いている幅4.8mの「安全ゲート」は黄金聖域柱2本で明示！
+        // 1. 【重甲ブルドーザー突進】: ターゲットへ狙いを定めて18tick踏み込み予兆→巨体で20m一直線に重戦車ショルダータックル＋終点剛腕叩きつけ！
+        //    回避法: 直線突進レーン予告から横へステップ回避
         (b, t) => {
             const dim = b.dimension;
-            const c = ground(b);
-            const fwd = flat(c, t.location);
-            const right = { x: -fwd.z, z: fwd.x };
-            const halfSpan = 12.0;
-            const gapHalf = 2.4;
-            const gapCenter = (Math.random() * 12) - 6;
+            const startG = ground(b);
+            const chargeDir = flat(startG, t.location);
+            const endG = findSafeGroundPos(dim, {
+                x: startG.x + chargeDir.x * 20,
+                y: startG.y,
+                z: startG.z + chargeDir.z * 20
+            }, t.location.y);
+            const sideV = { x: -chargeDir.z, z: chargeDir.x };
 
-            playAnim(b, ANIM.BEAM, 45);
-            try { dim.playSound("random.splash", c, { volume: 1.3, pitch: 0.7 }); } catch { }
+            playAnim(b, ANIM.POSSESS, 18);
+            try { dim.playSound("mob.irongolem.throw", startG, { volume: 1.0, pitch: 0.7 }); } catch { }
+            try { dim.playSound("random.anvil_land", startG, { volume: 0.7, pitch: 0.65 }); } catch { }
 
-            const wallStart = { x: c.x - fwd.x * 3.0, y: c.y, z: c.z - fwd.z * 3.0 };
-
-            for (const tk of [1, 6, 11]) {
+            // 18tickの間、幅3.4m(半幅1.7m)の重戦車タックル進路を表示
+            for (const tk of [1, 6, 12]) {
                 after(tk, () => {
                     if (!alive(b)) return;
-                    for (let s = -halfSpan; s <= halfSpan; s += 2.4) {
-                        if (Math.abs(s - gapCenter) < gapHalf) continue;
-                        fxPillar(dim, {
-                            x: wallStart.x + right.x * s,
-                            y: wallStart.y,
-                            z: wallStart.z + right.z * s
-                        }, 1.4, 3.2, COLORS.genbu, 0.28);
-                    }
-                    for (const edge of [gapCenter - gapHalf, gapCenter + gapHalf]) {
-                        fxPillar(dim, {
-                            x: wallStart.x + right.x * edge,
-                            y: wallStart.y,
-                            z: wallStart.z + right.z * edge
-                        }, 0.7, 4.2, COLORS.kouryu, 0.28);
-                    }
+                    fxMagicCircle(dim, startG, 3.2, COLORS.genbu, 0.28, 0.15);
+                    drawGlowLine(
+                        dim,
+                        { x: startG.x + sideV.x * 1.7, y: startG.y, z: startG.z + sideV.z * 1.7 },
+                        { x: endG.x + sideV.x * 1.7, y: endG.y, z: endG.z + sideV.z * 1.7 },
+                        COLORS.genbu, 0.8, 2.4, 0.25, 0.26
+                    );
+                    drawGlowLine(
+                        dim,
+                        { x: startG.x - sideV.x * 1.7, y: startG.y, z: startG.z - sideV.z * 1.7 },
+                        { x: endG.x - sideV.x * 1.7, y: endG.y, z: endG.z - sideV.z * 1.7 },
+                        COLORS.genbu, 0.8, 2.4, 0.25, 0.26
+                    );
                 });
             }
 
-            after(16, () => {
+            after(18, () => {
                 if (!alive(b)) return;
-                let travel = 0;
-                let step = 0;
-                const hitSet = new Set();
-                const waveId = system.runInterval(() => {
-                    if (!alive(b)) {
-                        system.clearRun(waveId);
-                        return;
+                playAnim(b, ANIM.CLAW_COMBO, 20);
+                try { dim.playSound("item.mace.smash_ground_heavy", startG, { volume: 1.35, pitch: 0.75 }); } catch { }
+                const ramHits = new Set();
+                dashTo(b, endG, 9, (pos) => {
+                    fxOrb(dim, { x: pos.x, y: pos.y + 1.1, z: pos.z }, 2.3, COLORS.genbu, 0.2);
+                    for (const v of near(dim, pos, 2.2, b)) {
+                        if (ramHits.has(v.id)) continue;
+                        ramHits.add(v.id);
+                        hit(b, v, 1.95);
+                        push(pos, v, 1.9, 0.55);
+                        fxNova(dim, v.location, 1.6, 13, COLORS.genbu, 0.4);
                     }
-                    travel += 0.9;
-                    step++;
-                    const centerPos = {
-                        x: wallStart.x + fwd.x * travel,
-                        y: wallStart.y,
-                        z: wallStart.z + fwd.z * travel
-                    };
+                });
 
-                    if (step % 2 === 1) {
-                        for (let s = -halfSpan; s <= halfSpan; s += 2.4) {
-                            if (Math.abs(s - gapCenter) < gapHalf) continue;
-                            fxPillar(dim, {
-                                x: centerPos.x + right.x * s,
-                                y: centerPos.y,
-                                z: centerPos.z + right.z * s
-                            }, 1.55, 3.6, COLORS.genbu, 0.18);
-                        }
-                        for (const edge of [gapCenter - gapHalf, gapCenter + gapHalf]) {
-                            fxPillar(dim, {
-                                x: centerPos.x + right.x * edge,
-                                y: centerPos.y,
-                                z: centerPos.z + right.z * edge
-                            }, 0.65, 4.4, COLORS.kouryu, 0.18);
-                        }
-                    }
-
-                    for (const v of near(dim, centerPos, halfSpan + 2, b)) {
-                        if (hitSet.has(v.id)) continue;
-                        const relX = v.location.x - centerPos.x;
-                        const relZ = v.location.z - centerPos.z;
-                        const along = Math.abs(relX * fwd.x + relZ * fwd.z);
-                        const lat = relX * right.x + relZ * right.z;
-                        if (along <= 1.2 && Math.abs(lat) <= halfSpan && Math.abs(lat - gapCenter) > gapHalf && Math.abs(v.location.y - centerPos.y) < 3.5) {
-                            hitSet.add(v.id);
-                            hit(b, v, 1.85);
-                            push(centerPos, v, 1.7, 0.45);
-                            fxNova(dim, v.location, 1.6, 12, COLORS.genbu, 0.4);
-                        }
-                    }
-
-                    if (travel >= 28) system.clearRun(waveId);
-                }, 1);
+                // 突進終点で豪快な地面殴りつけ！
+                after(10, () => {
+                    if (!alive(b)) return;
+                    const g = ground(b);
+                    playAnim(b, ANIM.SHOCKWAVE, 18);
+                    fxPillar(dim, g, 2.4, 5.5, COLORS.earth, 0.45);
+                    jumpableWave(b, g, 14.0, 18, 1.35, COLORS.earth, (v) => push(g, v, 1.1, 0.45));
+                });
             });
-            return 54;
+            return 50;
         },
 
-        // 4. 【玄甲水鏡】: 巨大な蒼水魔法陣と水鏡光柱バリアを2秒間展開（攻撃した相手にだけ大型水槍3連カウンター！）
-        (b) => {
+        // 2. 【巨亀・跳躍ボディプレス＋二連地裂波】: ターゲットの現在地へ大ジャンプで肉弾ボディプレス降下(半径4.8m) → 着地からジャンプ回避地震波2連！
+        //    回避法: 着地予告サークルから出たあと、広がる地上リングをジャンプで飛び越える
+        (b, t) => {
+            const dim = b.dimension;
+            const lockedDest = findSafeGroundPos(dim, { ...t.location }, b.location.y);
+
+            playAnim(b, ANIM.LEAP_SLAM, 30);
+            fixedCircleAoe(b, lockedDest, 4.8, 22, 2.15, COLORS.earth, (v) => push(lockedDest, v, 1.6, 0.7), 6.5);
+
+            after(8, () => {
+                if (!alive(b)) return;
+                const midAir = {
+                    x: (b.location.x + lockedDest.x) * 0.5,
+                    y: Math.max(b.location.y, lockedDest.y) + 6.0,
+                    z: (b.location.z + lockedDest.z) * 0.5
+                };
+                try { dim.playSound("mob.enderdragon.flap", b.location, { volume: 1.2, pitch: 0.75 }); } catch { }
+                dashTo(b, midAir, 6, (p) => fxOrb(dim, p, 1.8, COLORS.earth, 0.22));
+            });
+
+            after(20, () => {
+                if (!alive(b)) return;
+                dashTo(b, lockedDest, 3);
+                try { dim.playSound("item.mace.smash_ground_heavy", lockedDest, { volume: 1.5, pitch: 0.7 }); } catch { }
+                // 着地の反動で地面スレスレを走るジャンプ回避地震リング2連発！
+                jumpableWave(b, lockedDest, 19.0, 22, 1.45, COLORS.earth, (v) => push(lockedDest, v, 0.9, 0.5));
+                after(16, () => {
+                    if (alive(b)) {
+                        jumpableWave(b, lockedDest, 19.0, 22, 1.45, COLORS.genbu, (v) => push(lockedDest, v, 0.9, 0.5));
+                    }
+                });
+            });
+            return 64;
+        },
+
+        // 3. 【踏み込み・巌砕剛掌底】: ターゲットの目の前まで一気に踏み込んでから両腕を振り上げ、前方120°の大地を物理掌底で粉砕隆起！(側面・背後は完全安置)
+        (b, t) => {
+            const dim = b.dimension;
+            // まず一気に相手の間合い(3.0m)まで重ステップ接近！
+            approachToMelee(b, t, 8.5, 3.0, 5, COLORS.genbu);
+
+            after(6, () => {
+                if (!alive(b)) return;
+                const c = ground(b);
+                const aimLoc = alive(t) ? t.location : { x: c.x + 1, y: c.y, z: c.z };
+                const lockedDir = flat(c, aimLoc);
+                const coneR = 9.2;
+                const halfAng = 58;
+
+                playAnim(b, ANIM.CAST_SKY, 18);
+                try { dim.playSound("block.bell.hit", c, { volume: 1.2, pitch: 0.65 }); } catch { }
+                for (const tk of [1, 6, 12]) {
+                    after(tk, () => {
+                        if (alive(b)) drawSector(dim, ground(b), lockedDir, halfAng, coneR, COLORS.earth, 0.25);
+                    });
+                }
+
+                after(18, () => {
+                    if (!alive(b)) return;
+                    const slamOrigin = ground(b);
+                    playAnim(b, ANIM.SHOCKWAVE, 22);
+                    try { dim.playSound("item.mace.smash_ground_heavy", slamOrigin, { volume: 1.5, pitch: 0.65 }); } catch { }
+                    try { dim.playSound("random.explode", slamOrigin, { volume: 1.25, pitch: 0.85 }); } catch { }
+
+                    // 前方扇形に岩盤氷柱が豪快に隆起！
+                    for (const distP of [3.0, 6.0, 8.8]) {
+                        for (const ang of [-42, -14, 14, 42]) {
+                            const d = rot(lockedDir, ang);
+                            fxPillar(dim, {
+                                x: slamOrigin.x + d.x * distP,
+                                y: slamOrigin.y,
+                                z: slamOrigin.z + d.z * distP
+                            }, 1.45, 4.6, COLORS.earth, 0.5);
+                        }
+                    }
+
+                    const cosHalf = Math.cos((halfAng * Math.PI) / 180);
+                    for (const v of near(dim, slamOrigin, coneR, b)) {
+                        const dv = flat(slamOrigin, v.location);
+                        if (dv.x * lockedDir.x + dv.z * lockedDir.z >= cosHalf && Math.abs(v.location.y - slamOrigin.y) < 3.2) {
+                            hit(b, v, 2.05);
+                            push(slamOrigin, v, 1.75, 0.65);
+                        }
+                    }
+                });
+            });
+            return 48;
+        },
+
+        // 4. 【前進圧迫・玄甲鉄山靠カウンター】: 硬化甲羅を纏ってターゲットへじりじり前進圧迫(1.8秒)。殴らなければ無害、殴ると即座に肉弾ショルダータックル反撃！
+        (b, t) => {
             const st = states.get(b.id);
             const dim = b.dimension;
-            playAnim(b, ANIM.POSSESS, 40);
-            try { dim.playSound("block.bell.hit", b.location, { volume: 1.35, pitch: 1.4 }); } catch { }
+            playAnim(b, ANIM.POSSESS, 36);
+            try { dim.playSound("block.bell.hit", b.location, { volume: 1.35, pitch: 1.35 }); } catch { }
 
-            if (st) st.counterWindowUntil = system.currentTick + 40;
+            if (st) st.counterWindowUntil = system.currentTick + 36;
+
+            // 構え中もターゲットへ向かって4.5mじりじり圧迫前進！
+            if (alive(t)) {
+                approachToMelee(b, t, 4.5, 2.8, 30, COLORS.genbu);
+            }
 
             let elapsed = 0;
             const shieldId = system.runInterval(() => {
@@ -1212,299 +1310,313 @@ const PATTERNS = {
                     system.clearRun(shieldId);
                     return;
                 }
-                elapsed += 5;
+                elapsed += 6;
                 const g = ground(b);
-                fxMagicCircle(dim, g, 3.8, COLORS.genbu, 0.3, 0.15);
-                fxMagicCircle(dim, g, 2.8, COLORS.safe, 0.3, 2.2);
-                fxPillar(dim, g, 2.2, 2.6, COLORS.genbu, 0.3);
-                if (elapsed >= 40) system.clearRun(shieldId);
-            }, 5);
+                fxMagicCircle(dim, g, 3.4, COLORS.genbu, 0.3, 0.15);
+                fxPillar(dim, g, 1.9, 2.5, COLORS.genbu, 0.3);
+                if (elapsed >= 36) system.clearRun(shieldId);
+            }, 6);
 
-            return 46;
+            return 44;
         }
     ],
 
     // =========================================================================
-    // 白虎 (紫電白雷: 紫電ルート予告ジグザグ・直径36m頭上しゃがみ回避大円刃・高さ14m天雷柱グリッド・特大爪痕爆発)
+    // 【物理・超高速接近格闘】白虎 (一気に懐へ飛び込み爪乱舞・しゃがみ回避大回転斬・猛虎跳躍タックル・ジグザグ昇虎爪)
     // =========================================================================
     byakko: [
-        // 1. 【閃光三連駆】: 紫電の発光ラインと雷陣で3区間のジグザグ軌道を明示→全長9m級の特大斬撃波＆落雷柱を残しながら超高速3連突進！
+        // 1. 【虎襲・三連剛爪ラッシュ】: 相手の間合い(2.4m)へ一気にダッシュ接近→13tick予兆のあと前進しながら左爪・右爪・十字裂きの物理3連コンボ！
+        //    回避法: 目の前に踏み込まれたら巫覡の横〜背後へ回り込む
+        (b, t) => {
+            const dim = b.dimension;
+            approachToMelee(b, t, 12.0, 2.4, 5, COLORS.byakko);
+
+            after(6, () => {
+                if (!alive(b)) return;
+                const c = ground(b);
+                const aimLoc = alive(t) ? t.location : { x: c.x + 1, y: c.y, z: c.z };
+                const lockedDir = flat(c, aimLoc);
+
+                playAnim(b, ANIM.CAST_BOLT, 13);
+                try { dim.playSound("block.amethyst_block.chime", c, { volume: 1.3, pitch: 1.65 }); } catch { }
+                drawSector(dim, c, lockedDir, 54, 4.5, COLORS.byakko, 0.3);
+
+                // 3連物理前進スラッシュ (13, 21, 29 tick)
+                [0, 1, 2].forEach((swingIdx) => {
+                    after(13 + swingIdx * 8, () => {
+                        if (!alive(b)) return;
+                        playAnim(b, ANIM.CLAW_COMBO, 12);
+                        const curG = ground(b);
+                        const stepPos = findSafeGroundPos(dim, {
+                            x: curG.x + lockedDir.x * 1.6,
+                            y: curG.y,
+                            z: curG.z + lockedDir.z * 1.6
+                        }, curG.y);
+                        try {
+                            b.teleport(stepPos, {
+                                facingLocation: { x: stepPos.x + lockedDir.x * 4, y: stepPos.y, z: stepPos.z + lockedDir.z * 4 }
+                            });
+                        } catch { }
+
+                        const slashCenter = { x: stepPos.x + lockedDir.x * 2.3, y: stepPos.y + 1.1, z: stepPos.z + lockedDir.z * 2.3 };
+                        fxSweep(dim, slashCenter, swingIdx === 2 ? 2.9 : 2.2);
+                        if (swingIdx === 2) fxNova(dim, slashCenter, 1.6, 14, COLORS.byakko, 0.4);
+                        try {
+                            dim.playSound("mob.player.attack.strong", slashCenter, { volume: 1.25, pitch: 1.2 + swingIdx * 0.15 });
+                        } catch { }
+
+                        const cosHalf = Math.cos((58 * Math.PI) / 180);
+                        for (const v of near(dim, stepPos, 4.6, b)) {
+                            const dv = flat(stepPos, v.location);
+                            if (dv.x * lockedDir.x + dv.z * lockedDir.z >= cosHalf && Math.abs(v.location.y - stepPos.y) < 2.8) {
+                                hit(b, v, swingIdx === 2 ? 1.55 : 1.15);
+                                if (swingIdx === 2) {
+                                    paralyze(v, 1.3);
+                                    push(stepPos, v, 1.45, 0.45);
+                                }
+                            }
+                        }
+                    });
+                });
+            });
+            return 46;
+        },
+
+        // 2. 【踏み込み・首狩り大回転斬】: まずターゲットへ6.5m踏み込んで距離を詰め、頭上の高さ(y+1.65m)で巨大回転物理ブレードを一閃！
+        //    回避法: 「スニーク（しゃがみ）」で頭上をかわすか、半径14.5mの外へ離れる
+        (b, t) => {
+            const dim = b.dimension;
+            approachToMelee(b, t, 6.5, 3.2, 5, COLORS.byakko);
+
+            after(6, () => {
+                if (!alive(b)) return;
+                const c = ground(b);
+                const bladeY = c.y + 1.65;
+
+                playAnim(b, ANIM.CAST_BOLT, 18);
+                try { dim.playSound("block.bell.hit", c, { volume: 1.3, pitch: 1.8 }); } catch { }
+
+                for (const tk of [1, 6, 12]) {
+                    after(tk, () => {
+                        if (!alive(b)) return;
+                        fxMagicCircle(dim, ground(b), 5.8, COLORS.byakko, 0.28, 1.65);
+                    });
+                }
+
+                after(18, () => {
+                    if (!alive(b)) return;
+                    const spinOrigin = ground(b);
+                    const spinY = spinOrigin.y + 1.65;
+                    playAnim(b, ANIM.CLAW_COMBO, 18);
+                    try { dim.playSound("mob.player.attack.strong", spinOrigin, { volume: 1.45, pitch: 1.5 }); } catch { }
+
+                    const ticks = 13;
+                    const maxR = 14.5;
+                    fxShockRing(dim, spinOrigin, 0.8, maxR, COLORS.byakko, ticks / 20, 1.65);
+                    fxSweep(dim, { x: spinOrigin.x, y: spinY, z: spinOrigin.z }, 3.4);
+
+                    const hitSet = new Set();
+                    let el = 0;
+                    const waveId = system.runInterval(() => {
+                        if (!alive(b)) {
+                            system.clearRun(waveId);
+                            return;
+                        }
+                        el++;
+                        const r = (el / ticks) * maxR;
+
+                        for (const v of near(dim, spinOrigin, r + 1.6, b)) {
+                            if (hitSet.has(v.id)) continue;
+                            const dist = Math.hypot(v.location.x - spinOrigin.x, v.location.z - spinOrigin.z);
+                            if (Math.abs(dist - r) > 1.45) continue;
+
+                            if (v.typeId === "minecraft:player" && v.isSneaking) {
+                                hitSet.add(v.id);
+                                try { v.playSound("mob.player.attack.nodamage", { volume: 0.7, pitch: 1.6 }); } catch { }
+                                continue;
+                            }
+
+                            let topY = v.location.y + 1.75;
+                            try {
+                                const head = v.getHeadLocation?.();
+                                if (head) topY = head.y + 0.15;
+                            } catch { }
+
+                            if (topY >= spinY - 0.15 && v.location.y <= spinY + 0.8) {
+                                hitSet.add(v.id);
+                                hit(b, v, 1.8);
+                                push(spinOrigin, v, 1.4, 0.32);
+                                fxNova(dim, { x: v.location.x, y: spinY, z: v.location.z }, 1.5, 12, COLORS.byakko, 0.38);
+                            }
+                        }
+                        if (el >= ticks) system.clearRun(waveId);
+                    }, 1);
+                });
+            });
+            return 46;
+        },
+
+        // 3. 【猛虎飛翔・牙砕きダイブ】: 獣のように低く身構えてターゲット位置をロック(16tick軌道予兆) → 猛烈な低空飛びかかりタックル＆十字爪裂き！
+        //    回避法: 飛びかかりの直線軌道＆着地円から横へステップ回避
+        (b, t) => {
+            const dim = b.dimension;
+            const startG = ground(b);
+            const pounceDir = flat(startG, t.location);
+            const pounceDist = Math.min(18.0, Math.max(5.0, Math.hypot(t.location.x - startG.x, t.location.z - startG.z)));
+            const landSpot = findSafeGroundPos(dim, {
+                x: startG.x + pounceDir.x * pounceDist,
+                y: t.location.y,
+                z: startG.z + pounceDir.z * pounceDist
+            }, t.location.y);
+
+            playAnim(b, ANIM.POSSESS, 16);
+            try { dim.playSound("mob.ravager.roar", startG, { volume: 0.85, pitch: 1.55 }); } catch { }
+
+            for (const tk of [1, 6, 11]) {
+                after(tk, () => {
+                    if (!alive(b)) return;
+                    drawGlowLine(dim, startG, landSpot, COLORS.byakko, 0.85, 2.2, 0.35, 0.25);
+                    fxMagicCircle(dim, landSpot, 4.4, COLORS.byakko, 0.28, 0.15);
+                });
+            }
+
+            after(16, () => {
+                if (!alive(b)) return;
+                playAnim(b, ANIM.LEAP_SLAM, 18);
+                try { dim.playSound("mob.enderdragon.flap", startG, { volume: 1.25, pitch: 1.45 }); } catch { }
+
+                // 鋭い低空放物線ダイブタックル！
+                let step = 0;
+                const totalSteps = 7;
+                const diveHits = new Set();
+                const diveId = system.runInterval(() => {
+                    if (!alive(b)) {
+                        system.clearRun(diveId);
+                        return;
+                    }
+                    step++;
+                    const k = step / totalSteps;
+                    const arcH = Math.sin(k * Math.PI) * 2.6;
+                    const pos = {
+                        x: startG.x + (landSpot.x - startG.x) * k,
+                        y: startG.y + (landSpot.y - startG.y) * k + arcH,
+                        z: startG.z + (landSpot.z - startG.z) * k
+                    };
+                    try { b.teleport(pos, { facingLocation: landSpot }); } catch { }
+                    fxSweep(dim, { x: pos.x, y: pos.y + 0.9, z: pos.z }, 2.1);
+
+                    for (const v of near(dim, pos, 2.3, b)) {
+                        if (diveHits.has(v.id)) continue;
+                        diveHits.add(v.id);
+                        hit(b, v, 1.65);
+                        push(pos, v, 1.3, 0.45);
+                    }
+
+                    if (step >= totalSteps) {
+                        system.clearRun(diveId);
+                        fxSweep(dim, { x: landSpot.x, y: landSpot.y + 1.1, z: landSpot.z }, 3.2);
+                        fxNova(dim, { x: landSpot.x, y: landSpot.y + 1.0, z: landSpot.z }, 1.8, 16, COLORS.byakko, 0.45);
+                        fxShockRing(dim, landSpot, 0.6, 4.8, COLORS.byakko, 0.35, 0.2);
+                        try { dim.playSound("mob.player.attack.strong", landSpot, { volume: 1.35, pitch: 1.1 }); } catch { }
+                        for (const v of near(dim, landSpot, 4.5, b)) {
+                            if (diveHits.has(v.id)) continue;
+                            if (Math.hypot(v.location.x - landSpot.x, v.location.z - landSpot.z) <= 4.5 && Math.abs(v.location.y - landSpot.y) < 3.0) {
+                                hit(b, v, 1.85);
+                                paralyze(v, 1.3);
+                                push(landSpot, v, 1.45, 0.5);
+                            }
+                        }
+                    }
+                }, 1);
+            });
+            return 42;
+        },
+
+        // 4. 【閃光三連駆・昇虎アッパー】: ターゲットへジグザグに距離を詰める3本の肉弾突進ルートを予告→3連突進の終点で強烈な物理昇虎アッパー爪撃！
         (b, t) => {
             const dim = b.dimension;
             const p0 = ground(b);
             const baseDir = flat(p0, t.location);
+            const distToT = Math.min(18, Math.max(8, Math.hypot(t.location.x - p0.x, t.location.z - p0.z)));
+            const legLen = Math.max(5.5, distToT * 0.48);
+
             const p1 = findSafeGroundPos(dim, {
-                x: p0.x + rot(baseDir, 24).x * 11,
+                x: p0.x + rot(baseDir, 28).x * legLen,
                 y: p0.y,
-                z: p0.z + rot(baseDir, 24).z * 11
+                z: p0.z + rot(baseDir, 28).z * legLen
             }, p0.y);
-            const dir2 = rot(baseDir, -38);
             const p2 = findSafeGroundPos(dim, {
-                x: p1.x + dir2.x * 11,
+                x: p1.x + rot(baseDir, -32).x * legLen,
                 y: p1.y,
-                z: p1.z + dir2.z * 11
+                z: p1.z + rot(baseDir, -32).z * legLen
             }, p1.y);
-            const dir3 = alive(t) ? flat(p2, t.location) : baseDir;
-            const p3 = findSafeGroundPos(dim, {
-                x: p2.x + dir3.x * 11,
-                y: p2.y,
-                z: p2.z + dir3.z * 11
-            }, p2.y);
+            // 最終地点p3は開始時点のターゲット足元へ肉薄！
+            const p3 = findSafeGroundPos(dim, { ...t.location }, t.location.y);
 
             playAnim(b, ANIM.CAST_SKY, 20);
             try { dim.playSound("block.amethyst_block.chime", p0, { volume: 1.4, pitch: 1.5 }); } catch { }
 
-            for (const tk of [1, 6, 11, 16, 20]) {
+            for (const tk of [1, 6, 11, 16]) {
                 after(tk, () => {
                     if (!alive(b)) return;
-                    drawGlowLine(dim, p0, p1, COLORS.byakko, 0.85, 2.0, 0.3, 0.28);
-                    drawGlowLine(dim, p1, p2, COLORS.byakko, 0.85, 2.0, 0.3, 0.28);
-                    drawGlowLine(dim, p2, p3, COLORS.byakko, 0.85, 2.0, 0.3, 0.28);
-                    for (const node of [p1, p2, p3]) fxMagicCircle(dim, node, 2.2, COLORS.byakko, 0.28, 0.15);
+                    drawGlowLine(dim, p0, p1, COLORS.byakko, 0.85, 2.0, 0.3, 0.26);
+                    drawGlowLine(dim, p1, p2, COLORS.byakko, 0.85, 2.0, 0.3, 0.26);
+                    drawGlowLine(dim, p2, p3, COLORS.byakko, 0.85, 2.0, 0.3, 0.26);
+                    fxMagicCircle(dim, p3, 4.0, COLORS.byakko, 0.28, 0.15);
                 });
             }
 
             const legs = [[p0, p1], [p1, p2], [p2, p3]];
             legs.forEach(([fromP, toP], idx) => {
-                after(22 + idx * 9, () => {
+                after(20 + idx * 8, () => {
                     if (!alive(b)) return;
                     playAnim(b, ANIM.CLAW_COMBO, 12);
-                    fxPillar(dim, fromP, 1.5, 5.5, COLORS.byakko, 0.4);
                     try { dim.playSound("item.trident.riptide_3", fromP, { volume: 1.1, pitch: 1.4 + idx * 0.1 }); } catch { }
                     const legHits = new Set();
                     dashTo(b, toP, 5, (pos) => {
                         fxSweep(dim, { x: pos.x, y: pos.y + 1.0, z: pos.z }, 2.3);
-                        fxOrb(dim, { x: pos.x, y: pos.y + 1.0, z: pos.z }, 1.8, COLORS.byakko, 0.22);
                         for (const v of near(dim, pos, 2.0, b)) {
                             if (legHits.has(v.id)) continue;
                             legHits.add(v.id);
-                            hit(b, v, 1.45);
-                            paralyze(v, 1.2);
+                            hit(b, v, 1.4);
                         }
                     });
                 });
+            });
+
+            // 最終地点p3で豪快な物理「昇虎アッパー爪撃」！
+            after(42, () => {
+                if (!alive(b)) return;
+                const g = ground(b);
+                playAnim(b, ANIM.LEAP_SLAM, 16);
+                fxSweep(dim, { x: g.x, y: g.y + 1.6, z: g.z }, 3.1);
+                fxPillar(dim, g, 2.0, 6.0, COLORS.byakko, 0.45);
+                try { dim.playSound("mob.player.attack.strong", g, { volume: 1.4, pitch: 1.35 }); } catch { }
+                for (const v of near(dim, g, 4.1, b)) {
+                    if (Math.hypot(v.location.x - g.x, v.location.z - g.z) <= 4.0 && Math.abs(v.location.y - g.y) < 3.2) {
+                        hit(b, v, 1.75);
+                        push(g, v, 0.85, 0.82); // 上空へカチ上げるアッパーノックバック！
+                    }
+                }
             });
             return 56;
-        },
-
-        // 2. 【首狩り月牙】: 頭上の高さ(y+1.65m)に巨大紫電魔法陣を展開→直径36mの超巨大水平衝撃波リングが頭の高さを一閃！（しゃがみで頭上通過！）
-        (b) => {
-            const dim = b.dimension;
-            const c = ground(b);
-            const bladeY = c.y + 1.65;
-
-            playAnim(b, ANIM.CAST_BOLT, 22);
-            try { dim.playSound("block.bell.hit", c, { volume: 1.3, pitch: 1.8 }); } catch { }
-
-            // 頭上(y+1.65m)に浮かぶ巨大な水平魔法陣で「頭上の攻撃」と直感的に分かる！
-            for (const tk of [1, 6, 11, 16]) {
-                after(tk, () => {
-                    if (!alive(b)) return;
-                    fxMagicCircle(dim, c, 6.5, COLORS.byakko, 0.3, 1.65);
-                    fxOrb(dim, { x: c.x, y: bladeY, z: c.z }, 2.2, COLORS.byakko, 0.28);
-                });
-            }
-
-            after(22, () => {
-                if (!alive(b)) return;
-                playAnim(b, ANIM.CLAW_COMBO, 18);
-                try { dim.playSound("mob.player.attack.strong", c, { volume: 1.4, pitch: 1.55 }); } catch { }
-
-                const ticks = 16;
-                const maxR = 18.0;
-                // 頭上の高さ(y+1.65m)を直径36mまで一気に切り裂く超巨大紫電ブレードリング！
-                fxShockRing(dim, c, 0.8, maxR, COLORS.byakko, ticks / 20, 1.65);
-                fxSweep(dim, { x: c.x, y: bladeY, z: c.z }, 3.2);
-
-                const hitSet = new Set();
-                let t = 0;
-                const waveId = system.runInterval(() => {
-                    if (!alive(b)) {
-                        system.clearRun(waveId);
-                        return;
-                    }
-                    t++;
-                    const r = (t / ticks) * maxR;
-
-                    for (const v of near(dim, c, r + 1.6, b)) {
-                        if (hitSet.has(v.id)) continue;
-                        const dist = Math.hypot(v.location.x - c.x, v.location.z - c.z);
-                        if (Math.abs(dist - r) > 1.4) continue;
-
-                        if (v.typeId === "minecraft:player" && v.isSneaking) {
-                            hitSet.add(v.id);
-                            try { v.playSound("mob.player.attack.nodamage", { volume: 0.7, pitch: 1.6 }); } catch { }
-                            continue;
-                        }
-
-                        let topY = v.location.y + 1.75;
-                        try {
-                            const head = v.getHeadLocation?.();
-                            if (head) topY = head.y + 0.15;
-                        } catch { }
-
-                        if (topY >= bladeY - 0.15 && v.location.y <= bladeY + 0.8) {
-                            hitSet.add(v.id);
-                            hit(b, v, 1.75);
-                            push(c, v, 1.35, 0.3);
-                            fxNova(dim, { x: v.location.x, y: bladeY, z: v.location.z }, 1.5, 12, COLORS.byakko, 0.4);
-                        }
-                    }
-                    if (t >= ticks) system.clearRun(waveId);
-                }, 1);
-            });
-            return 46;
-        },
-
-        // 3. 【天雷格子陣】: 紫電のグリッドライン予告のあと、交点16箇所すべてに高さ14mの極太紫電落雷光柱が一斉に突き刺さる！（安全マスで回避）
-        (b, t) => {
-            const dim = b.dimension;
-            const center = {
-                x: Math.round(t.location.x),
-                y: ground(b).y,
-                z: Math.round(t.location.z)
-            };
-            const offsets = [-8.4, -2.8, 2.8, 8.4];
-            const halfLen = 12.0;
-            const laneHalfWidth = 0.9;
-
-            playAnim(b, ANIM.CAST_SKY, 26);
-            try { dim.playSound("ambient.weather.thunder", center, { volume: 0.95, pitch: 1.45 }); } catch { }
-
-            for (const tk of [1, 7, 13, 19]) {
-                after(tk, () => {
-                    if (!alive(b)) return;
-                    for (const off of offsets) {
-                        drawGlowLine(
-                            dim,
-                            { x: center.x + off, y: center.y, z: center.z - halfLen },
-                            { x: center.x + off, y: center.y, z: center.z + halfLen },
-                            COLORS.byakko, 0.7, 2.4, 0.22, 0.28
-                        );
-                        drawGlowLine(
-                            dim,
-                            { x: center.x - halfLen, y: center.y, z: center.z + off },
-                            { x: center.x + halfLen, y: center.y, z: center.z + off },
-                            COLORS.byakko, 0.7, 2.4, 0.22, 0.28
-                        );
-                    }
-                });
-            }
-
-            after(24, () => {
-                if (!alive(b)) return;
-                playAnim(b, ANIM.SHOCKWAVE, 18);
-                try { dim.playSound("item.trident.thunder", center, { volume: 1.3, pitch: 1.2 }); } catch { }
-
-                // 16箇所のグリッド交点に高さ14mのド派手な紫電雷柱が轟く！
-                for (const ox of offsets) {
-                    for (const oz of offsets) {
-                        fxPillar(dim, { x: center.x + ox, y: center.y, z: center.z + oz }, 1.25, 7.0, COLORS.byakko, 0.55);
-                    }
-                }
-                fxNova(dim, { x: center.x, y: center.y + 1.5, z: center.z }, 2.2, 18, COLORS.byakko, 0.5);
-
-                for (const v of near(dim, center, halfLen + 3, b)) {
-                    const rx = v.location.x - center.x;
-                    const rz = v.location.z - center.z;
-                    if (Math.abs(rx) > halfLen + 1 || Math.abs(rz) > halfLen + 1) continue;
-                    if (Math.abs(v.location.y - center.y) > 3.5) continue;
-
-                    const onXLine = offsets.some((off) => Math.abs(rx - off) <= laneHalfWidth);
-                    const onZLine = offsets.some((off) => Math.abs(rz - off) <= laneHalfWidth);
-                    if (onXLine || onZLine) {
-                        hit(b, v, 1.8);
-                        paralyze(v, 1.8);
-                    }
-                }
-            });
-            return 48;
-        },
-
-        // 4. 【裂空三重爪痕】: 前方110°を全長10m級の超特大三日月斬撃で薙ぎ払い（背後安置）、刻まれた3本の爪痕から時間差で紫電光柱が連続噴出！
-        (b, t) => {
-            const dim = b.dimension;
-            const c = ground(b);
-            const lockedDir = flat(c, t.location);
-            const coneRange = 9.5;
-            const halfAngle = 55;
-
-            playAnim(b, ANIM.CAST_BOLT, 18);
-            for (const tk of [1, 6, 12]) {
-                after(tk, () => {
-                    if (alive(b)) drawSector(dim, c, lockedDir, halfAngle, coneRange, COLORS.byakko, 0.25);
-                });
-            }
-
-            after(18, () => {
-                if (!alive(b)) return;
-                playAnim(b, ANIM.CLAW_COMBO, 20);
-                fxSweep(dim, { x: c.x + lockedDir.x * 4.2, y: c.y + 1.2, z: c.z + lockedDir.z * 4.2 }, 3.2);
-                fxNova(dim, { x: c.x + lockedDir.x * 3.5, y: c.y + 1.2, z: c.z + lockedDir.z * 3.5 }, 1.8, 15, COLORS.byakko, 0.45);
-                try { dim.playSound("mob.player.attack.strong", c, { volume: 1.3, pitch: 1.15 }); } catch { }
-
-                const cosHalf = Math.cos((halfAngle * Math.PI) / 180);
-                for (const v of near(dim, c, coneRange, b)) {
-                    const dv = flat(c, v.location);
-                    if (dv.x * lockedDir.x + dv.z * lockedDir.z >= cosHalf && Math.abs(v.location.y - c.y) < 3.0) {
-                        hit(b, v, 1.6);
-                        push(c, v, 1.15, 0.35);
-                    }
-                }
-
-                const scars = [-32, 0, 32].map((ang) => {
-                    const d = rot(lockedDir, ang);
-                    return {
-                        dir: d,
-                        a: { x: c.x + d.x * 1.5, y: c.y, z: c.z + d.z * 1.5 },
-                        bPos: { x: c.x + d.x * (coneRange + 2.5), y: c.y, z: c.z + d.z * (coneRange + 2.5) }
-                    };
-                });
-
-                for (const tk of [2, 8, 14]) {
-                    after(tk, () => {
-                        if (!alive(b)) return;
-                        for (const sc of scars) {
-                            drawGlowLine(dim, sc.a, sc.bPos, COLORS.byakko, 0.9, 2.2, 0.35, 0.26);
-                        }
-                    });
-                }
-
-                after(20, () => {
-                    if (!alive(b)) return;
-                    try { dim.playSound("random.explode", c, { volume: 1.05, pitch: 1.35 }); } catch { }
-                    const scarHits = new Set();
-                    for (const sc of scars) {
-                        for (const distP of [3.5, 7.5, 11.5]) {
-                            fxPillar(dim, { x: c.x + sc.dir.x * distP, y: c.y, z: c.z + sc.dir.z * distP }, 1.35, 4.8, COLORS.byakko, 0.48);
-                        }
-                        for (const v of near(dim, c, coneRange + 3.5, b)) {
-                            if (scarHits.has(v.id)) continue;
-                            const segD = distToSegment2D(v.location.x, v.location.z, sc.a.x, sc.a.z, sc.bPos.x, sc.bPos.z);
-                            if (segD <= 1.25 && Math.abs(v.location.y - c.y) < 2.8) {
-                                scarHits.add(v.id);
-                                hit(b, v, 1.45);
-                                paralyze(v, 1.4);
-                            }
-                        }
-                    }
-                });
-            });
-            return 52;
         }
     ],
 
     // =========================================================================
-    // 青龍 (翠嵐翡翠: 高さ11mの巨大公転竜巻3基・直径16m翠嵐大魔法陣・大風刃スパイラル・十字収束大斬撃)
+    // 【魔法・後退引き撃ち】青龍 (ターゲットから下がりながら展開する翠嵐・暴風魔術)
     // =========================================================================
     seiryu: [
-        // 1. 【三龍公転嵐】: 高さ11m×幅4.2mの超巨大な翡翠の竜巻光柱3本が、足元に魔法陣を伴って戦場を公転しながら広がる！
-        (b) => {
+        // 1. 【後退召喚・三龍公転嵐】: 戦場に高さ11mの巨大翡翠竜巻ピラー3基を召喚して公転させつつ、自身は6.5m後方へ下がって距離を取る！
+        (b, t) => {
             const dim = b.dimension;
-            const c = ground(b);
+            const vortexOrigin = ground(b);
             playAnim(b, ANIM.CAST_SKY, 30);
-            fxMagicCircle(dim, c, 5.0, COLORS.seiryu, 0.6, 0.15);
-            try { dim.playSound("mob.enderdragon.flap", c, { volume: 1.25, pitch: 1.1 }); } catch { }
+            fxMagicCircle(dim, vortexOrigin, 5.0, COLORS.seiryu, 0.6, 0.15);
+            try { dim.playSound("mob.enderdragon.flap", vortexOrigin, { volume: 1.25, pitch: 1.1 }); } catch { }
+
+            // 竜巻群を前線に置いて自身は後方へ引き下がる！
+            retreatWhileCasting(b, t, 6.5, 10, COLORS.seiryu);
 
             let step = 0;
             let angleDeg = 0;
@@ -1520,9 +1632,8 @@ const PATTERNS = {
 
                 for (const baseAng of [0, 120, 240]) {
                     const d = rot({ x: 1, z: 0 }, angleDeg + baseAng);
-                    const tc = { x: c.x + d.x * orbitR, y: c.y, z: c.z + d.z * orbitR };
+                    const tc = { x: vortexOrigin.x + d.x * orbitR, y: vortexOrigin.y, z: vortexOrigin.z + d.z * orbitR };
 
-                    // 高さ11mの圧倒的な翡翠の巨大竜巻柱＋渦巻き魔法陣！
                     fxPillar(dim, tc, 2.1, 5.5, COLORS.seiryu, 0.24);
                     fxMagicCircle(dim, tc, 2.2, COLORS.seiryu, 0.24, 0.15);
 
@@ -1540,12 +1651,20 @@ const PATTERNS = {
             return 78;
         },
 
-        // 2. 【翠嵐暴風眼】: 直径16mの巨大翡翠魔法陣を展開して緩やかに吸引（外へダッシュで脱出可能）→ 高さ16mの超巨大翠嵐柱＆大ノヴァ爆発！
-        (b) => {
+        // 2. 【退避設置・翠嵐暴風眼】: 前線(巫覡と相手の間)に直径15.6mの吸引暴風魔法陣を設置して足止めしつつ、自身は7.5m後方へ退避して回復！
+        (b, t) => {
             const dim = b.dimension;
-            const c = ground(b);
-            const dangerR = 8.0;
-            playAnim(b, ANIM.CAST_SKY, 40);
+            const startG = ground(b);
+            const toT = flat(startG, t.location);
+            const stormCenter = findSafeGroundPos(dim, {
+                x: startG.x + toT.x * 4.0,
+                y: startG.y,
+                z: startG.z + toT.z * 4.0
+            }, startG.y);
+            const dangerR = 7.8;
+
+            playAnim(b, ANIM.CAST_SKY, 36);
+            retreatWhileCasting(b, t, 7.5, 11, COLORS.seiryu);
             const { max } = getBossHpInfo(b);
             Util.heal(b, Math.max(30, Math.floor(max * 0.02)));
 
@@ -1556,24 +1675,23 @@ const PATTERNS = {
                     return;
                 }
                 tk += 5;
-                fxMagicCircle(dim, c, dangerR, COLORS.seiryu, 0.32, 0.14);
-                fxShockRing(dim, c, dangerR, Math.max(0.8, dangerR * (1 - tk / 45)), COLORS.seiryu, 0.3, 0.22);
+                fxMagicCircle(dim, stormCenter, dangerR, COLORS.seiryu, 0.32, 0.14);
+                fxShockRing(dim, stormCenter, dangerR, Math.max(0.8, dangerR * (1 - tk / 45)), COLORS.seiryu, 0.3, 0.22);
 
-                for (const v of near(dim, c, 17.0, b)) {
-                    pull(v, c, 0.24);
+                for (const v of near(dim, stormCenter, 16.0, b)) {
+                    pull(v, stormCenter, 0.23);
                 }
 
                 if (tk >= 40) {
                     system.clearRun(pullId);
-                    playAnim(b, ANIM.SHOCKWAVE, 22);
-                    fxPillar(dim, c, 4.2, 8.0, COLORS.seiryu, 0.65);
-                    fxNova(dim, { x: c.x, y: c.y + 1.5, z: c.z }, 2.6, 20, COLORS.seiryu, 0.6);
-                    fxShockRing(dim, c, 1.0, dangerR * 1.15, COLORS.seiryu, 0.45, 0.25);
-                    try { dim.playSound("random.explode", c, { volume: 1.35, pitch: 1.05 }); } catch { }
-                    for (const v of near(dim, c, dangerR, b)) {
-                        if (Math.hypot(v.location.x - c.x, v.location.z - c.z) <= dangerR && Math.abs(v.location.y - c.y) < 3.8) {
+                    fxPillar(dim, stormCenter, 4.0, 8.0, COLORS.seiryu, 0.65);
+                    fxNova(dim, { x: stormCenter.x, y: stormCenter.y + 1.5, z: stormCenter.z }, 2.6, 20, COLORS.seiryu, 0.6);
+                    fxShockRing(dim, stormCenter, 1.0, dangerR * 1.15, COLORS.seiryu, 0.45, 0.25);
+                    try { dim.playSound("random.explode", stormCenter, { volume: 1.35, pitch: 1.05 }); } catch { }
+                    for (const v of near(dim, stormCenter, dangerR, b)) {
+                        if (Math.hypot(v.location.x - stormCenter.x, v.location.z - stormCenter.z) <= dangerR && Math.abs(v.location.y - stormCenter.y) < 3.8) {
                             hit(b, v, 2.0);
-                            push(c, v, 1.8, 0.6);
+                            push(stormCenter, v, 1.8, 0.6);
                         }
                     }
                 }
@@ -1581,10 +1699,17 @@ const PATTERNS = {
             return 56;
         },
 
-        // 3. 【蒼龍螺旋弾】: 足元に翡翠の魔法陣を輝かせながら、大型翡翠霊球＋大斬撃波を渦巻き状に16連射！
+        // 3. 【引き撃ち・蒼龍螺旋弾】: 相手の方を向いたまま連続的に後方へ滑り下がり続け、大型翡翠霊球＋風刃の渦巻き弾幕を16連射！
         (b, t) => {
             const base = flat(b.location, t.location);
+            const kiteSide = Math.random() < 0.5 ? 26 : -26;
             playAnim(b, ANIM.CAST_BOLT, 48);
+
+            // 連射中ずっと滑らかに後方斜めへ引き撃ち移動！
+            retreatWhileCasting(b, t, 4.5, 16, COLORS.seiryu, kiteSide);
+            after(18, () => {
+                if (alive(b)) retreatWhileCasting(b, t, 4.5, 16, COLORS.seiryu, -kiteSide);
+            });
 
             for (let i = 0; i < 16; i++) {
                 after(i * 3, () => {
@@ -1592,12 +1717,12 @@ const PATTERNS = {
                     const o = chest(b);
                     const dir = rot(base, i * 24);
                     if (i % 4 === 0) {
-                        fxMagicCircle(b.dimension, ground(b), 4.0, COLORS.seiryu, 0.4, 0.15);
+                        fxMagicCircle(b.dimension, ground(b), 3.6, COLORS.seiryu, 0.35, 0.15);
                         try { b.dimension.playSound("mob.enderdragon.flap", o, { volume: 0.9, pitch: 1.5 }); } catch { }
                     }
                     bolt(b, o, dir, {
                         speed: 0.95,
-                        range: 32,
+                        range: 34,
                         radius: 1.05,
                         visualRadius: 1.65,
                         mult: 1.2,
@@ -1609,10 +1734,12 @@ const PATTERNS = {
             return 60;
         },
 
-        // 4. 【四方風刃収束】: ロック座標に翡翠魔法陣と東西南北4基の風柱を立て、4方向から特大風刃霊球が十字に交差！（斜め移動で回避）
+        // 4. 【後退ロック・四方風刃収束】: 6m後方へ下がりながらターゲットの床座標Pを魔法陣でロックし、東西南北4本の風柱から特大風刃を十字交差！
         (b, t) => {
             const dim = b.dimension;
             playAnim(b, ANIM.CAST_BOLT, 24);
+            retreatWhileCasting(b, t, 6.0, 9, COLORS.seiryu);
+
             const targets = near(dim, b.location, TARGET_RANGE, b).slice(0, 3);
             if (targets.length === 0 && alive(t)) targets.push(t);
 
@@ -1659,76 +1786,130 @@ const PATTERNS = {
     ],
 
     // =========================================================================
-    // 黄龍 (天壌黄金: 超極太黄金レーザー旋回・直径11m×5色の五角形神陣リレー・高さ18m聖域光柱＆直径96m大崩壊・落星大光柱)
+    // 【物理＋神術の極致】黄龍 (接近剛爪ラッシュ＆落星ダイブの物理2技 ＋ 旋回神光砲・五行陣・天地鳴動の神術3技)
     // =========================================================================
     kouryu: [
-        // 1. 【真・黄龍旋回砲】: 巨大黄金魔法陣と天衝く神光柱から、直径4.2mの黄金霊球が連なる圧倒的閃光レーザーを放ち片側75°へなぎ払う！
+        // 1. 【黄龍剛爪・閃光裂破】(物理接近): 一気にターゲットの目の前へ瞬歩接近し、特大黄金爪撃2連＋ジャンプ回避の黄金地裂リング！
         (b, t) => {
             const dim = b.dimension;
-            const c = ground(b);
-            const initDir = flat(c, t.location);
-            const sweepSign = Math.random() < 0.5 ? 1 : -1;
-            const beamLen = 36;
-            const halfW = 1.85;
+            approachToMelee(b, t, 14.0, 2.5, 5, COLORS.kouryu);
 
-            playAnim(b, ANIM.BEAM, 66);
-            try { dim.playSound("block.beacon.activate", c, { volume: 1.5, pitch: 1.2 }); } catch { }
-
-            for (const tk of [1, 7, 14, 21]) {
-                after(tk, () => {
-                    if (!alive(b)) return;
-                    fxMagicCircle(dim, c, 5.5, COLORS.kouryu, 0.32, 0.15);
-                    fxOrb(dim, chest(b), 2.4, COLORS.kouryu, 0.3);
-                    const endP = { x: c.x + initDir.x * beamLen, y: c.y, z: c.z + initDir.z * beamLen };
-                    drawGlowLine(dim, c, endP, COLORS.kouryu, 0.95, 2.4, 0.9, 0.28);
-                    // 回転する向きの予告アークを朱金オーブで明示
-                    for (const previewAng of [15, 30, 45, 60]) {
-                        const pd = rot(initDir, sweepSign * previewAng);
-                        fxOrb(dim, { x: c.x + pd.x * 9, y: c.y + 1.0, z: c.z + pd.z * 9 }, 1.25, COLORS.suzaku, 0.28);
-                    }
-                });
-            }
-
-            after(28, () => {
+            after(6, () => {
                 if (!alive(b)) return;
-                try { dim.playSound("random.explode", c, { volume: 1.4, pitch: 0.85 }); } catch { }
-                let step = 0;
-                const totalSteps = 15;
-                const laserId = system.runInterval(() => {
-                    if (!alive(b)) {
-                        system.clearRun(laserId);
-                        return;
-                    }
-                    const curDir = rot(initDir, sweepSign * (step * 5));
-                    const endP = { x: c.x + curDir.x * beamLen, y: c.y, z: c.z + curDir.z * beamLen };
+                const c = ground(b);
+                const aimLoc = alive(t) ? t.location : { x: c.x + 1, y: c.y, z: c.z };
+                const lockedDir = flat(c, aimLoc);
 
-                    fxPillar(dim, c, 2.0, 6.5, COLORS.kouryu, 0.22);
-                    fxMagicCircle(dim, c, 5.2, COLORS.kouryu, 0.22, 0.15);
-                    // 直径4.2mの巨大黄金プラズマ球が36m貫く極太神光レーザー！
-                    drawGlowLine(dim, c, endP, COLORS.kouryu, 2.1, 2.2, 1.15, 0.2);
+                playAnim(b, ANIM.CAST_BOLT, 13);
+                drawSector(dim, c, lockedDir, 58, 5.2, COLORS.kouryu, 0.3);
+                try { dim.playSound("block.amethyst_block.chime", c, { volume: 1.4, pitch: 1.3 }); } catch { }
 
-                    if (step % 3 === 0) {
-                        const tipPos = { x: c.x + curDir.x * 16, y: c.y, z: c.z + curDir.z * 16 };
-                        fxPillar(dim, tipPos, 1.6, 5.0, COLORS.kouryu, 0.32);
-                        try { dim.playSound("mob.blaze.shoot", c, { volume: 1.0, pitch: 0.75 }); } catch { }
-                    }
+                [0, 1].forEach((idx) => {
+                    after(13 + idx * 10, () => {
+                        if (!alive(b)) return;
+                        playAnim(b, ANIM.CLAW_COMBO, 14);
+                        const curG = ground(b);
+                        const stepG = findSafeGroundPos(dim, {
+                            x: curG.x + lockedDir.x * 1.8,
+                            y: curG.y,
+                            z: curG.z + lockedDir.z * 1.8
+                        }, curG.y);
+                        try { b.teleport(stepG, { facingLocation: { x: stepG.x + lockedDir.x * 4, y: stepG.y, z: stepG.z + lockedDir.z * 4 } }); } catch { }
 
-                    for (const v of near(dim, c, beamLen + 2, b)) {
-                        const segD = distToSegment2D(v.location.x, v.location.z, c.x, c.z, endP.x, endP.z);
-                        if (segD <= halfW && Math.abs(v.location.y - c.y) < 3.5) {
-                            hit(b, v, 1.45);
-                            push(c, v, 1.4, 0.45);
+                        const tip = { x: stepG.x + lockedDir.x * 2.5, y: stepG.y + 1.2, z: stepG.z + lockedDir.z * 2.5 };
+                        fxSweep(dim, tip, 3.2);
+                        fxNova(dim, tip, 1.8, 15, COLORS.kouryu, 0.42);
+                        try { dim.playSound("mob.player.attack.strong", tip, { volume: 1.4, pitch: 1.05 + idx * 0.2 }); } catch { }
+
+                        const cosHalf = Math.cos((60 * Math.PI) / 180);
+                        for (const v of near(dim, stepG, 5.3, b)) {
+                            const dv = flat(stepG, v.location);
+                            if (dv.x * lockedDir.x + dv.z * lockedDir.z >= cosHalf && Math.abs(v.location.y - stepG.y) < 3.0) {
+                                hit(b, v, 1.85);
+                                push(stepG, v, 1.5, 0.45);
+                            }
                         }
-                    }
 
-                    step++;
-                    if (step > totalSteps) system.clearRun(laserId);
-                }, 3);
+                        if (idx === 1) {
+                            jumpableWave(b, stepG, 18.0, 20, 1.45, COLORS.kouryu, (v) => push(stepG, v, 1.1, 0.45));
+                        }
+                    });
+                });
             });
-            return 80;
+            return 48;
         },
 
-        // 2. 【五行相生輪】: 戦場を囲む五角形に直径11.2mの極彩色5属性大魔法陣を同時展開し、時計回りに高さ15mの巨大属性光柱が連続炸裂！
+        // 2. 【真・黄龍旋回砲】(大神術): 後方へ5m下がって間合いを開け、直径4.2mの超極太黄金レーザーを片側75°へなぎ払う！
+        (b, t) => {
+            const dim = b.dimension;
+            retreatWhileCasting(b, t, 5.0, 6, COLORS.kouryu);
+
+            after(7, () => {
+                if (!alive(b)) return;
+                const c = ground(b);
+                const aimLoc = alive(t) ? t.location : { x: c.x + 1, y: c.y, z: c.z };
+                const initDir = flat(c, aimLoc);
+                const sweepSign = Math.random() < 0.5 ? 1 : -1;
+                const beamLen = 36;
+                const halfW = 1.85;
+
+                playAnim(b, ANIM.BEAM, 66);
+                try { dim.playSound("block.beacon.activate", c, { volume: 1.5, pitch: 1.2 }); } catch { }
+
+                for (const tk of [1, 7, 14, 21]) {
+                    after(tk, () => {
+                        if (!alive(b)) return;
+                        fxMagicCircle(dim, c, 5.5, COLORS.kouryu, 0.32, 0.15);
+                        fxOrb(dim, chest(b), 2.4, COLORS.kouryu, 0.3);
+                        const endP = { x: c.x + initDir.x * beamLen, y: c.y, z: c.z + initDir.z * beamLen };
+                        drawGlowLine(dim, c, endP, COLORS.kouryu, 0.95, 2.4, 0.9, 0.28);
+                        for (const previewAng of [15, 30, 45, 60]) {
+                            const pd = rot(initDir, sweepSign * previewAng);
+                            fxOrb(dim, { x: c.x + pd.x * 9, y: c.y + 1.0, z: c.z + pd.z * 9 }, 1.25, COLORS.suzaku, 0.28);
+                        }
+                    });
+                }
+
+                after(28, () => {
+                    if (!alive(b)) return;
+                    try { dim.playSound("random.explode", c, { volume: 1.4, pitch: 0.85 }); } catch { }
+                    let step = 0;
+                    const totalSteps = 15;
+                    const laserId = system.runInterval(() => {
+                        if (!alive(b)) {
+                            system.clearRun(laserId);
+                            return;
+                        }
+                        const curDir = rot(initDir, sweepSign * (step * 5));
+                        const endP = { x: c.x + curDir.x * beamLen, y: c.y, z: c.z + curDir.z * beamLen };
+
+                        fxPillar(dim, c, 2.0, 6.5, COLORS.kouryu, 0.22);
+                        fxMagicCircle(dim, c, 5.2, COLORS.kouryu, 0.22, 0.15);
+                        drawGlowLine(dim, c, endP, COLORS.kouryu, 2.1, 2.2, 1.15, 0.2);
+
+                        if (step % 3 === 0) {
+                            const tipPos = { x: c.x + curDir.x * 16, y: c.y, z: c.z + curDir.z * 16 };
+                            fxPillar(dim, tipPos, 1.6, 5.0, COLORS.kouryu, 0.32);
+                            try { dim.playSound("mob.blaze.shoot", c, { volume: 1.0, pitch: 0.75 }); } catch { }
+                        }
+
+                        for (const v of near(dim, c, beamLen + 2, b)) {
+                            const segD = distToSegment2D(v.location.x, v.location.z, c.x, c.z, endP.x, endP.z);
+                            if (segD <= halfW && Math.abs(v.location.y - c.y) < 3.5) {
+                                hit(b, v, 1.45);
+                                push(c, v, 1.4, 0.45);
+                            }
+                        }
+
+                        step++;
+                        if (step > totalSteps) system.clearRun(laserId);
+                    }, 3);
+                });
+            });
+            return 86;
+        },
+
+        // 3. 【五行相生輪】(大神術): 五角形に直径11.2mの5属性大魔法陣を同時展開し、時計回りに高さ15mの巨大属性光柱が連続炸裂！
         (b) => {
             const c = ground(b);
             playAnim(b, ANIM.CAST_SKY, 36);
@@ -1756,7 +1937,7 @@ const PATTERNS = {
             return 82;
         },
 
-        // 3. 【天地鳴動】: 高さ16mの聖域ビーコン光柱＆聖域魔法陣へ誘導ラインを出し、2.75秒後に高さ24mの黄金神柱＋直径96m大衝撃波で全域崩壊！
+        // 4. 【天地鳴動】(大神術): 高さ16mの聖域光柱＆誘導ラインを2.75秒表示したのち、高さ24m黄金神柱＋直径96m大衝撃波で聖域外全域を崩壊！
         (b) => {
             const dim = b.dimension;
             const c = ground(b);
@@ -1777,19 +1958,15 @@ const PATTERNS = {
                     return;
                 }
                 tk += 5;
-                // どこからでも一目で分かる高さ16mの聖域光柱＋直径9.6mの聖域魔法陣＋誘導ライン！
                 fxMagicCircle(dim, safe, 4.8, COLORS.safe, 0.32, 0.16);
                 fxPillar(dim, safe, 1.5, 8.0, COLORS.safe, 0.32);
                 drawGlowLine(dim, ground(b), safe, COLORS.safe, 0.85, 2.0, 0.6, 0.28);
-
-                // ボス本体には拡大していく黄金滅却陣
                 fxMagicCircle(dim, ground(b), 6.0 + (tk / 55) * 12.0, COLORS.kouryu, 0.3, 0.12);
 
                 if (tk >= 55) {
                     system.clearRun(id);
                     playAnim(b, ANIM.SHOCKWAVE, 25);
                     const bc = ground(b);
-                    // 天地を貫く高さ24mの超特大黄金神柱＋周囲12本の黄金光柱＋直径96m(半径48m)衝撃波！
                     fxPillar(dim, bc, 5.5, 12.0, COLORS.kouryu, 0.9);
                     fxNova(dim, { x: bc.x, y: bc.y + 2.5, z: bc.z }, 3.8, 28, COLORS.kouryu, 0.85);
                     fxShockRing(dim, bc, 1.5, 48.0, COLORS.kouryu, 0.8, 0.25);
@@ -1814,7 +1991,7 @@ const PATTERNS = {
             return 72;
         },
 
-        // 4. 【龍王三連落星】: 座標固定の直径9.6m黄金魔法陣→高さ16mのメテオ光柱着弾＋直径33mのジャンプ回避黄金リングを3連発！
+        // 5. 【龍王三連落星】(物理強襲ダイブ): ターゲット座標へ跳躍急降下プレス×3連＋着弾ごとに直径33mのジャンプ回避黄金リング！
         (b, t) => {
             for (let i = 0; i < 3; i++) {
                 after(i * 30, () => {
@@ -1846,6 +2023,11 @@ const PATTERNS = {
     ]
 };
 
+function makeFormQueue(form) {
+    const count = PATTERNS[form]?.length ?? 4;
+    return shuffle(Array.from({ length: count }, (_, i) => i));
+}
+
 // ================= 状態管理 =================
 function getState(b) {
     let st = states.get(b.id);
@@ -1855,13 +2037,14 @@ function getState(b) {
         const initialForm = awakened ? "kouryu" : NORMAL_FORMS[Math.floor(Math.random() * 4)];
         st = {
             form: initialForm,
-            queue: shuffle([0, 1, 2, 3]),
+            queue: makeFormQueue(initialForm),
             evadeQueue: shuffle([0, 1, 2]),
             evadeCooldownUntil: 0,
             counterWindowUntil: 0,
             lastCounterTick: 0,
+            lastMoveAdjustTick: 0,
             lastAttackerId: null,
-            nextAction: system.currentTick + 40,
+            nextAction: system.currentTick + 36,
             busyUntil: 0,
             awakened,
             awakenEnd: 0,
@@ -1900,7 +2083,7 @@ function switchForm(b, st) {
         }
         st.busyUntil = system.currentTick + 28;
     }
-    st.queue = shuffle([0, 1, 2, 3]);
+    st.queue = makeFormQueue(st.form);
 }
 
 function awaken(b, st) {
@@ -1914,7 +2097,7 @@ function awaken(b, st) {
     syncFormProp(b, "kouryu");
     setProp(b, "cw:awakened", true);
     playAnim(b, ANIM.AWAKEN, 40);
-    st.queue = shuffle([0, 1, 2, 3]);
+    st.queue = makeFormQueue("kouryu");
     st.busyUntil = system.currentTick + 36;
     st.nextAction = system.currentTick + 40;
 
@@ -1929,7 +2112,7 @@ function awaken(b, st) {
 }
 
 // ----------------------------------------------------
-// 防御処理: trenbankai:無効 + 黄龍覚醒無敵 + 玄甲水鏡カウンター軽減 + 神衣の常時ダメージ軽減
+// 防御処理
 // ----------------------------------------------------
 world.beforeEvents.entityHurt.subscribe((ev) => {
     const hurt = ev.hurtEntity;
@@ -1971,7 +2154,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
 });
 
 // ----------------------------------------------------
-// 被弾リアクション: 玄甲水鏡カウンター反撃 & 敵対記憶 & 3種類の回避行動
+// 被弾リアクション: 玄武【鉄山靠】肉弾突進カウンター & 3種の回避行動
 // ----------------------------------------------------
 world.afterEvents.entityHurt.subscribe((ev) => {
     const b = ev.hurtEntity;
@@ -1994,35 +2177,43 @@ world.afterEvents.entityHurt.subscribe((ev) => {
 
     const now = system.currentTick;
 
-    // 玄武4番技【玄甲水鏡】構え中に攻撃してきた相手への大型水槍3連カウンター
-    if (now < st.counterWindowUntil && alive(attacker) && attacker.id !== b.id && now - st.lastCounterTick >= 8) {
+    // 玄武4番技【前進圧迫・玄甲鉄山靠】構え中に殴ってきた相手へ一気に肉薄して超重量ショルダータックル反撃！
+    if (now < st.counterWindowUntil && alive(attacker) && attacker.id !== b.id && now - st.lastCounterTick >= 12) {
         st.lastCounterTick = now;
-        const o = chest(b);
-        const hDir = flat(o, attacker.location);
-        const distH = Math.hypot(attacker.location.x - o.x, attacker.location.z - o.z) || 6;
-        const dy = ((attacker.location.y + 0.9) - o.y) / distH;
-        fxShockRing(b.dimension, ground(b), 0.8, 5.0, COLORS.genbu, 0.3, 1.0);
-        try {
-            b.dimension.playSound("item.trident.return", o, { volume: 1.35, pitch: 1.3 });
-        } catch { }
-        for (const ang of [-14, 0, 14]) {
-            const d = rot(hDir, ang);
-            bolt(b, o, { x: d.x, y: dy, z: d.z }, {
-                speed: 1.55,
-                range: 34,
-                radius: 1.2,
-                visualRadius: 2.0,
-                mult: 1.75,
-                color: COLORS.genbu,
-                onHit: (v) => push(b.location, v, 1.5, 0.5)
-            });
-        }
+        st.counterWindowUntil = 0;
+        const dim = b.dimension;
+        playAnim(b, ANIM.CLAW_COMBO, 18);
+        try { dim.playSound("item.mace.smash_ground_heavy", b.location, { volume: 1.4, pitch: 0.9 }); } catch { }
+
+        const g = ground(b);
+        const dir = flat(g, attacker.location);
+        const dist = Math.min(14.0, Math.hypot(attacker.location.x - g.x, attacker.location.z - g.z));
+        const ramDest = findSafeGroundPos(dim, {
+            x: g.x + dir.x * Math.max(1.5, dist - 1.2),
+            y: attacker.location.y,
+            z: g.z + dir.z * Math.max(1.5, dist - 1.2)
+        }, attacker.location.y);
+
+        dashTo(b, ramDest, 4, (p) => fxOrb(dim, { x: p.x, y: p.y + 1.0, z: p.z }, 2.2, COLORS.genbu, 0.2));
+        after(4, () => {
+            if (!alive(b)) return;
+            const curG = ground(b);
+            fxNova(dim, chest(b), 2.0, 16, COLORS.genbu, 0.45);
+            fxShockRing(dim, curG, 0.6, 4.8, COLORS.genbu, 0.35, 0.2);
+            for (const v of near(dim, curG, 4.2, b)) {
+                hit(b, v, 2.05);
+                push(curG, v, 2.1, 0.6);
+            }
+        });
         return;
     }
 
     if (now < st.evadeCooldownUntil) return;
 
-    const evadeChance = st.form === "kouryu" ? 0.65 : (proj ? 0.60 : 0.48);
+    // 魔法フォームは近寄られて殴られた時に積極的に距離を離し、物理フォームは飛び道具に対して鋭く間合いを詰める
+    const evadeChance = MAGICAL_FORMS.has(st.form)
+        ? 0.62
+        : (st.form === "kouryu" ? 0.58 : (proj ? 0.65 : 0.36));
     if (Math.random() < evadeChance) {
         triggerEvasion(b, st, alive(attacker) ? attacker : null);
     }
@@ -2035,7 +2226,7 @@ world.afterEvents.entityDie.subscribe((ev) => {
 });
 
 // ----------------------------------------------------
-// メイン思考ループ
+// メイン思考ループ（物理時の積極接近・近接追撃 ＆ 魔法時の引き撃ち距離維持）
 // ----------------------------------------------------
 function tick() {
     const now = system.currentTick;
@@ -2052,7 +2243,6 @@ function tick() {
             const st = getState(b);
             const { hp, ratio } = getBossHpInfo(b);
 
-            // --- 黄龍覚醒 (HP15%以下で15秒無敵＋黄金神衣オーラ) ---
             if (!st.awakened && ratio <= AWAKEN_HP_RATIO && hp > 0) {
                 awaken(b, st);
             }
@@ -2087,14 +2277,30 @@ function tick() {
             if (!target) continue;
 
             const distToTarget = Math.hypot(target.location.x - b.location.x, target.location.z - b.location.z);
-            if (
-                now >= st.busyUntil &&
-                now >= st.evadeCooldownUntil &&
-                now >= st.counterWindowUntil &&
-                distToTarget <= 3.0 &&
-                !b.hasTag("cw:fugeki_invulnerable")
-            ) {
-                if (triggerEvasion(b, st, target)) continue;
+            const isMagical = MAGICAL_FORMS.has(st.form);
+            const isPhysical = PHYSICAL_FORMS.has(st.form);
+
+            // --- スキル待機中のフォーム別立ち回り制御 ---
+            if (now >= st.busyUntil && now >= st.counterWindowUntil) {
+                if (isMagical) {
+                    // 【魔法フォーム(朱雀・青龍)】: 密着されたら即座に後退回避、14m以内なら相手を向いたまま滑らかに下がって距離を取る！
+                    if (distToTarget <= 4.2 && now >= st.evadeCooldownUntil && !b.hasTag("cw:fugeki_invulnerable")) {
+                        if (triggerEvasion(b, st, target)) continue;
+                    } else if (distToTarget < 14.5 && now - st.lastMoveAdjustTick >= 14) {
+                        st.lastMoveAdjustTick = now;
+                        const col = COLORS[st.form] ?? COLORS.suzaku;
+                        retreatWhileCasting(b, target, 4.2, 7, col);
+                    } else if (distToTarget > 28.0 && now - st.lastMoveAdjustTick >= 16) {
+                        // 遠すぎるときだけ射程内(22m付近)へ軽く詰める
+                        st.lastMoveAdjustTick = now;
+                        approachToMelee(b, target, 5.0, 21.0, 7, COLORS[st.form] ?? COLORS.seiryu);
+                    }
+                } else if (isPhysical && now < st.nextAction && now - st.lastMoveAdjustTick >= 18) {
+                    // 【物理フォーム(白虎・玄武)】: 大技の合間も積極的にダッシュ接近し、間合いに入れば近接物理打撃を振るう！
+                    st.lastMoveAdjustTick = now;
+                    performPhysicalPursuitStrike(b, st, target);
+                    if (now < st.busyUntil) continue;
+                }
             }
 
             if (now < st.busyUntil || now < st.nextAction) continue;
