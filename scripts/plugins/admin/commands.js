@@ -6,6 +6,7 @@ import { requestBanSync } from "./ban_sync.js";
 import { PlayerNameIndex } from "../../utils/playerNameIndex.js";
 import { permList } from "./perm"
 import { opWhiteList } from "./import";
+import { canUseOpMode, isOpModeOn, setOpMode } from "./system.js";
 import { CheckInventory } from "./chectInventory";
 system.beforeEvents.startup.subscribe(ev => {
     /**
@@ -134,6 +135,12 @@ function nopermission(origin) {
         return {
             status: server.CustomCommandStatus.Failure,
             message: "実行者はOPではありません",
+        }
+    }
+    if (!isOpModeOn(player)) {
+        return {
+            status: server.CustomCommandStatus.Failure,
+            message: "先に /cw:permission true でOP権限を有効にしてください",
         }
     }
     system.run(() => {
@@ -266,8 +273,9 @@ system.beforeEvents.startup.subscribe(ev => {
      */
     const command = {
         name: "cw:permission",
-        description: "OP権限（クリエイティブモード）の切り替え",
-        permissionLevel: server.CommandPermissionLevel.Admin,
+        description: "OP権限（コマンドとクリエイティブモード）の切り替え",
+        // OFF の間は OP も権限が一般（Any）に落ちるので、Any で登録して中で許可リストを確かめる
+        permissionLevel: server.CommandPermissionLevel.Any,
         mandatoryParameters: [
             { name: "cw:booleanEnum", type: server.CustomCommandParamType.Enum }
         ]
@@ -275,23 +283,6 @@ system.beforeEvents.startup.subscribe(ev => {
     ev.customCommandRegistry.registerEnum("cw:booleanEnum", ["true", "false"]);
     ev.customCommandRegistry.registerCommand(command, DoPermission);
 });
-
-/**
- * プレイヤーのクリエイティブ・サバイバル権限を切り替えます
- * @param {import("@minecraft/server").Player} player 
- * @param {boolean} isTrue 
- */
-function togglePermission(player, isTrue) {
-    if (isTrue) {
-        player.addTag("cw:creative_allowed");
-        player.setGameMode(server.GameMode.Creative);
-        world.sendMessage(`${player.name}がOP権限を使用中です`);
-    } else {
-        player.removeTag("cw:creative_allowed");
-        player.setGameMode(server.GameMode.Survival);
-        world.sendMessage(`${player.name}がOP権限の使用を終了しました`);
-    }
-}
 
 /**
  * 
@@ -307,10 +298,17 @@ function DoPermission(origin, value) {
         };
     }
 
+    if (!canUseOpMode(player)) {
+        return {
+            status: server.CustomCommandStatus.Failure,
+            message: "このコマンドを使う権限がありません",
+        };
+    }
+
     const isTrue = value === "true";
 
     system.run(() => {
-        togglePermission(player, isTrue);
+        if (player.isValid) setOpMode(player, isTrue);
     });
 
     return {
@@ -357,10 +355,11 @@ system.afterEvents.scriptEventReceive.subscribe(ev => {
         }
     }
 
-    if (!targetPlayer) return;
+    // 切り替えられるのは許可リストの人だけ（サーバーのコンソールから戻す道として残す）
+    if (!targetPlayer || !canUseOpMode(targetPlayer)) return;
 
     system.run(() => {
-        togglePermission(targetPlayer, isTrue);
+        if (targetPlayer.isValid) setOpMode(targetPlayer, isTrue);
     });
 });
 
