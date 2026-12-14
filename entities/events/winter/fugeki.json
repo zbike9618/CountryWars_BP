@@ -126,7 +126,7 @@
       "minecraft:boss": {
         "should_darken_sky": true,
         "hud_range": 88,
-        "name": "§l§6【極裏ボス】巫覡"
+        "name": "巫覡"
       },
       "minecraft:knockback_resistance": {
         "value": 1.0
