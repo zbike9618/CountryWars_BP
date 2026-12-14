@@ -61,7 +61,7 @@ const PASSABLE_BLOCKS = new Set([
     ...MOWABLE_GRASS_BLOCKS,
     ...FIRE_BLOCKS
 ]);
-
+//
 const IGNORED_TARGET_TYPES = new Set([
     "minecraft:item",
     "minecraft:xp_orb",
