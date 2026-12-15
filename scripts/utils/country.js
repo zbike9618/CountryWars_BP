@@ -338,7 +338,7 @@ export class Country {
                 if (confirmRes.canceled || confirmRes.selection === 1) return;
 
                 delete countryData.home;
-                countryDatas.set(countryData.id, countryData)
+                saveHeldCountry(countryData)
                 player.sendMessage("§c国ホームを削除しました。")
             }
         } else {
@@ -361,10 +361,27 @@ export class Country {
             z: Math.floor(player.location.z),
             dimension: player.dimension.id
         }
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
         player.sendMessage("§a国のホーム地点を現在地に設定しました！")
     }
 }
+/**
+ * 画面を開いた時点の国のデータ（countryData）を保存する。
+ * 画面を開いている間に、ほかの人が参加・脱退したり、国王が替わったり、国が解散したりすることがある。
+ * そのまま保存すると名簿（players）や国王（owner）が画面を開いた時点に戻り、参加した人が名簿から消える
+ * （本人の所属は残るので、名札では国の人なのに、メンバー一覧や戦争では国の人として扱われなくなる）。
+ * 名簿と国王は保存の直前に読み直した値を使い、解散した国は保存しない（国を生き返らせない）。
+ * @returns {boolean} 保存したら true
+ */
+function saveHeldCountry(countryData) {
+    const current = countryDatas.get(countryData.id);
+    if (!current) return false;
+    countryData.players = current.players;
+    countryData.owner = current.owner;
+    countryDatas.set(countryData.id, countryData);
+    return true;
+}
+
 class Information {
     static async information(player, countryData) {
         const form = new ActionFormData()
@@ -433,7 +450,7 @@ class Information {
             countryData.name = nameCheck.name
         }
         countryData.description = res.formValues[1]
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
     }
 }
 class Permission {
@@ -500,7 +517,7 @@ class Permission {
         })
 
         countryData.permissions[permissionName] = permissionValues
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
     }
     static async permissionEdit(player, countryData) {
         const aform = new ActionFormData()
@@ -559,7 +576,7 @@ class Permission {
 
             countryData.permissions[newPermissionName] = permissionValues
         }
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
     }
     static setPermission(playerId, permissionName) {
         const playerData = playerDatas.get(playerId)
@@ -696,17 +713,26 @@ class Member {
         if (confirmRes.canceled || confirmRes.selection === 1) return;
 
         // 譲位処理
-        const oldOwnerData = playerDatas.get(player.id);
+        // 画面を開いている間に国のデータが変わっていることがあるので、読み直してから確かめる
+        // （古いデータのまま保存すると、その間に参加した人が名簿から消える）
+        const currentCountryData = countryDatas.get(countryData.id);
         const newOwnerData = playerDatas.get(newOwnerId);
+        if (!currentCountryData || currentCountryData.owner !== player.id
+            || !currentCountryData.players.includes(newOwnerId)
+            || !newOwnerData || String(newOwnerData.country) !== String(currentCountryData.id)) {
+            player.sendMessage({ rawtext: [{ text: "§c国の状態が変わったため、国王を譲れませんでした。もう一度やり直してください。" }] });
+            return;
+        }
+        const oldOwnerData = playerDatas.get(player.id);
 
         oldOwnerData.permission = ""; // 旧国王は権限なしに
         newOwnerData.permission = "国王"; // 新国王に国王権限
 
-        countryData.owner = newOwnerId;
+        currentCountryData.owner = newOwnerId;
 
         playerDatas.set(player.id, oldOwnerData);
         playerDatas.set(newOwnerId, newOwnerData);
-        countryDatas.set(countryData.id, countryData);
+        countryDatas.set(currentCountryData.id, currentCountryData);
 
         player.sendMessage({ translate: "cw.scform.member.transfer.success", with: [newOwnerName] });
         world.sendMessage({ translate: "cw.scform.member.transfer.announced", with: [countryData.name, newOwnerName] });
@@ -748,7 +774,7 @@ class Money {
             playerData.money -= money
             playerDatas.set(player.id, playerData)
             countryData.money += money
-            countryDatas.set(countryData.id, countryData)
+            saveHeldCountry(countryData)
             player.sendMessage({ translate: "cw.scform.money.deposit.success", with: [`${money}`] })
         }
         else if (isEnough === "retry") {
@@ -771,7 +797,7 @@ class Money {
             playerData.money += money
             playerDatas.set(player.id, playerData)
             countryData.money -= money
-            countryDatas.set(countryData.id, countryData)
+            saveHeldCountry(countryData)
             player.sendMessage({ translate: "cw.scform.money.withdraw.success", with: [`${money}`] })
         }
         else if (isEnough === "retry") {
@@ -823,7 +849,7 @@ class Tax {
         countryData.tax.income = res.formValues[1]
         countryData.tax.country = res.formValues[2]
         countryData.tax.customs = res.formValues[3]
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
         player.sendMessage({ translate: "cw.scform.tax.success", with: [`${countryData.tax.consumption}`] })
     }
 }
@@ -1086,7 +1112,7 @@ class Diplomacy {
             countryData.diplomacy.neutral.push(targetId);
         }
 
-        countryDatas.set(countryData.id, countryData);
+        saveHeldCountry(countryData);
         player.sendMessage({ translate: "cw.scform.diplomacy.relation_updated", with: [targetCountry.name, this.relationJP[newRelation]] });
     }
 
@@ -1120,7 +1146,7 @@ class Diplomacy {
         if (!targetCountry) {
             // 国がない場合、申請リストから削除
             requests.splice(res.selection, 1);
-            countryDatas.set(countryData.id, countryData);
+            saveHeldCountry(countryData);
             return;
         }
 
@@ -1172,7 +1198,7 @@ class Diplomacy {
             sendDataForPlayers(msg, requesterCountry.owner);
         }
 
-        countryDatas.set(countryData.id, countryData);
+        saveHeldCountry(countryData);
     }
 
     /**
@@ -1221,7 +1247,7 @@ class Diplomacy {
         });
 
         countryData.diplomacyPermissions[relation] = newPerms;
-        countryDatas.set(countryData.id, countryData);
+        saveHeldCountry(countryData);
 
         player.sendMessage({ translate: "cw.scform.diplomacy.perm_updated", with: [relation.toUpperCase()] });
     }
