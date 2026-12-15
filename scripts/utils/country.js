@@ -1230,9 +1230,9 @@ class Diplomacy {
 const MEMBERSHIP_REPAIR_KEY = "cw:membershipRepair1";
 
 /**
- * 本人の所属（player.country）と国の名簿（country.players）のずれを直す。本人の所属を正とする。
+ * 本人の所属（player.country）と国の名簿（country.players）のずれを直す。
  * - 所属先の国が無い → 所属と役職を消す
- * - 所属しているのに名簿にいない → 名簿に戻す
+ * - 所属しているのに名簿にいない → 国王なら名簿に戻す。国王以外は所属と役職を消す（未所属にする）
  * - 未所属なのに役職が残っている → 役職を消す
  * - 名簿にいるのに所属が違う → 名簿から外す
  */
@@ -1255,9 +1255,22 @@ function repairMembership() {
         const countryData = countries.get(String(playerData.country));
         if (countryData) {
             if (!countryData.players.includes(playerId)) {
-                log(`${label}: 国 ${playerData.country} の名簿に戻す`);
-                countryData.players.push(playerId);
-                changedCountries.add(countryData);
+                if (String(countryData.owner) === String(playerId)) {
+                    log(`${label}: 国 ${playerData.country} の国王なので名簿に戻す`);
+                    countryData.players.push(playerId);
+                    changedCountries.add(countryData);
+                } else {
+                    log(`${label}: 国 ${playerData.country} の名簿にいないので、所属と役職 ${playerData.permission} を消す`);
+                    playerData.country = undefined;
+                    playerData.permission = "";
+                    playerDatas.set(playerId, playerData);
+                    changedPlayerCount++;
+                    const online = world.getEntity(playerId);
+                    if (online) {
+                        online.removeTag("cw:duringwar");
+                        Util.updateNameTag(online);
+                    }
+                }
             }
         } else if (playerData.country || playerData.permission) {
             log(`${label}: 所属 ${playerData.country} と役職 ${playerData.permission} を消す`);
