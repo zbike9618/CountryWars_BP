@@ -225,6 +225,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
         } catch { }
     }
 
+
     // B) 通常攻撃時、炎上中のターゲットへ追い風ボーナス (+4)
     if (
         attacker?.isValid &&
