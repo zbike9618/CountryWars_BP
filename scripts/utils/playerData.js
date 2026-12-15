@@ -32,6 +32,7 @@ world.afterEvents.playerSpawn.subscribe(ev => {
         sendToDiscord(`§a${player.name}はサーバーに初参加です！`)
     }
     if (initialSpawn) {
+        repairOwnMembership(player);
         const playerData = playerDatas.get(player.id)
         const countryData = countryDatas.get(playerData?.country)
         if (!countryData || countryData.warcountry.length == 0) {
@@ -43,6 +44,36 @@ world.afterEvents.playerSpawn.subscribe(ev => {
         Util.updateNameTag(player);
     }
 });
+
+/**
+ * 参加したときに、本人の所属（player.country）と国の名簿（country.players）のずれを直す。本人の所属を正とする。
+ * 名簿は古いデータの書き戻しなどで、本人が知らないうちに外れることがある。外れたままだと、名札や /settingcountry では
+ * 国の人なのに、メンバー一覧・追放・戦争では国の人として扱われず、本人は別の国にも入れない。
+ * - 所属している国の名簿にいない → 名簿に戻す
+ * - 所属している国がもう無い → 所属と役職を消す（/settingcountry を開いたときと同じ）
+ */
+function repairOwnMembership(player) {
+    try {
+        const playerData = playerDatas.get(player.id);
+        if (playerData?.country === undefined || playerData?.country === null) return;
+        const countryData = countryDatas.get(playerData.country);
+        if (!countryData) {
+            console.warn(`[membership] ${player.name}(${player.id}): 所属 ${playerData.country} の国が無いので、所属と役職を消す`);
+            playerData.country = undefined;
+            playerData.permission = "";
+            playerDatas.set(player.id, playerData);
+            return;
+        }
+        if (!Array.isArray(countryData.players)) return;
+        if (!countryData.players.includes(player.id)) {
+            console.warn(`[membership] ${player.name}(${player.id}): 国 ${countryData.id} の名簿に戻す`);
+            countryData.players.push(player.id);
+            countryDatas.set(countryData.id, countryData);
+        }
+    } catch (e) {
+        console.warn(`[membership] ${player.name}: 所属の確認に失敗 ${e}`);
+    }
+}
 
 world.afterEvents.playerLeave.subscribe(ev => {
     const playerId = ev.playerId;
