@@ -2,7 +2,7 @@
 // - 東方系の全方位バラ撒き弾幕ゲーにならないよう、無意味な全方位リング弾を撤廃し「メリハリのある3Dアクション戦闘」に特化
 // - 白虎・玄武は「純物理格闘」：弾をばら撒かず、高速踏み込み・爪連撃・タックル・ボディプレス・剛掌底・鉄山靠で肉弾戦を仕掛ける
 // - 朱雀・青龍は「引き撃ち魔法」：後ろへ下がりながら、狙い澄ました高速狙撃火球・ブーメラン炎刃・斬撃風波・竜巻・設置魔法陣を放つ
-// - 黄龍モード突入時: 2分間(2400tick)完全無敵 ＋ 高テンポな5大奥義と鋭い黄金神槍の狙撃連射で猛攻を仕掛ける
+// - 黄龍モード突入時: 1分間(1200tick)完全無敵 ＋ 高テンポな5大奥義と鋭い黄金神槍の狙撃連射で猛攻を仕掛ける
 // - 低画素軽量カスタムパーティクル使用・minecraft:totem_particle 不使用・チャットメッセージ無し・ボス名「巫覡」
 import { world, system, EntityDamageCause, EquipmentSlot, MolangVariableMap } from "@minecraft/server";
 import { Util } from "../../../utils/util.js";
@@ -13,11 +13,11 @@ const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
 // ---- 最強ボス用調整定数 ----
 const BASE_ATTACK_DAMAGE = 26;
 const BOSS_VS_BOSS_MULT = 1.45;
-const KOURYU_HP_RATIO = 0.10;         // HP10%（残り1割）以下で黄龍モード突入（同時に2分間完全無敵！）
-const KOURYU_INVULN_TICKS = 2400;     // 黄龍モードの無敵継続時間: 2分間 (120秒 = 2400 ticks)
+const KOURYU_HP_RATIO = 0.10;         // HP10%（残り1割）以下で黄龍モード突入（同時に1分間完全無敵！）
+const KOURYU_INVULN_TICKS = 1200;     // 黄龍モードの無敵継続時間: 1分間 (60秒 = 1200 ticks)
 const ACTION_GAP = 26;                // 四神時のスキル間隔
 const KOURYU_GAP = 18;                // 黄龍時のスキル間隔
-const INVULN_KOURYU_GAP = 12;         // 2分間無敵黄龍中の高テンポ猛攻間隔
+const INVULN_KOURYU_GAP = 12;         // 1分間無敵黄龍中の高テンポ猛攻間隔
 const TARGET_RANGE = 54;
 
 const EVADE_COOLDOWN_NORMAL = 86;
