@@ -4,8 +4,7 @@
     "description": {
       "identifier": "cw:wool_leggings",
       "menu_category": {
-        "category": "equipment",
-        "group": "itemGroup.name.leggings"
+        "category": "equipment"
       }
     },
     "components": {
@@ -27,14 +26,7 @@
           {
             "items": [
               "minecraft:white_wool"
-            ],
-            "repair_amount": "query.max_durability * 0.25"
-          },
-          {
-            "items": [
-              "cw:wool_leggings"
-            ],
-            "repair_amount": "context.other->query.remaining_durability + 0.12 * context.other->query.max_durability"
+            ]
           }
         ]
       }
