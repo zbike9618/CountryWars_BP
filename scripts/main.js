@@ -12,6 +12,7 @@ import "./utils/chat"
 import "./utils/bank"
 import "./plugin_controller"
 import "./utils/chest_protection.js"
+import "./utils/dimension.js"
 import "./events/givecandy.js"
 
 

@@ -1,0 +1,52 @@
+{
+  "format_version": "1.21.10",
+  "minecraft:item": {
+    "description": {
+      "identifier": "cw:candy_cane_scythe",
+      "menu_category": {
+        "group": "itemGroup.name.sword",
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:can_destroy_in_creative": false,
+      "minecraft:max_stack_size": 1,
+      "minecraft:hand_equipped": true,
+      "minecraft:icon": "candy_cane_scythe",
+      "minecraft:damage": 9,
+      "minecraft:enchantable": {
+        "value": 16,
+        "slot": "sword"
+      },
+      "minecraft:durability": {
+        "max_durability": 1900
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "minecraft:gold_ingot",
+              "minecraft:sugar"
+            ],
+            "repair_amount": "query.max_durability * 0.25"
+          },
+          {
+            "items": [
+              "cw:candy_cane_scythe"
+            ],
+            "repair_amount": "context.other->query.remaining_durability + 0.12 * context.other->query.max_durability"
+          }
+        ]
+      },
+      "minecraft:cooldown": {
+        "category": "cw:candy_cane_scythe",
+        "duration": 0
+      },
+      "minecraft:tags": {
+        "tags": [
+          "minecraft:is_sword"
+        ]
+      }
+    }
+  }
+}

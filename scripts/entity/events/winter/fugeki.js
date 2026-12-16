@@ -13,7 +13,7 @@ const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
 // ---- 最強ボス用調整定数 ----
 const BASE_ATTACK_DAMAGE = 26;
 const BOSS_VS_BOSS_MULT = 1.45;
-const KOURYU_HP_RATIO = 0.40;         // HP40%以下で黄龍モード突入（同時に2分間完全無敵！）
+const KOURYU_HP_RATIO = 0.10;         // HP10%（残り1割）以下で黄龍モード突入（同時に2分間完全無敵！）
 const KOURYU_INVULN_TICKS = 2400;     // 黄龍モードの無敵継続時間: 2分間 (120秒 = 2400 ticks)
 const ACTION_GAP = 26;                // 四神時のスキル間隔
 const KOURYU_GAP = 18;                // 黄龍時のスキル間隔
@@ -324,7 +324,44 @@ function getBossHpInfo(b) {
     }
 }
 
-function findSafeGroundPos(dim, desired, refY) {
+function isBlockPassable(blk) {
+    if (!blk) return false;
+    try {
+        if (blk.isAir || blk.isLiquid) return true;
+        return PASSABLE_BLOCKS.has(blk.typeId);
+    } catch {
+        return false;
+    }
+}
+
+/** 巫覡の当たり判定(幅0.8・高さ2.2)がブロックに引っかからないか判定 */
+function isBodyClearAt(dim, x, y, z) {
+    const by = Math.floor(y);
+    const offsets = [
+        [0, 0],
+        [0.38, 0.38],
+        [-0.38, 0.38],
+        [0.38, -0.38],
+        [-0.38, -0.38]
+    ];
+    for (const [ox, oz] of offsets) {
+        const bx = Math.floor(x + ox);
+        const bz = Math.floor(z + oz);
+        try {
+            const b0 = dim.getBlock({ x: bx, y: by, z: bz });
+            const b1 = dim.getBlock({ x: bx, y: by + 1, z: bz });
+            const b2 = dim.getBlock({ x: bx, y: by + 2, z: bz });
+            if (!isBlockPassable(b0) || !isBlockPassable(b1) || !isBlockPassable(b2)) {
+                return false;
+            }
+        } catch {
+            return false;
+        }
+    }
+    return true;
+}
+
+function findSafeGroundPos(dim, desired, refY, fallbackPos = null) {
     const bx = Math.floor(desired.x);
     const bz = Math.floor(desired.z);
     const baseY = Math.floor(refY);
@@ -333,19 +370,51 @@ function findSafeGroundPos(dim, desired, refY) {
         const y = baseY + dy;
         try {
             const groundBlk = dim.getBlock({ x: bx, y: y - 1, z: bz });
-            const footBlk = dim.getBlock({ x: bx, y, z: bz });
-            const headBlk = dim.getBlock({ x: bx, y: y + 1, z: bz });
-            if (!groundBlk || !footBlk || !headBlk) continue;
-
-            const groundSolid = !PASSABLE_BLOCKS.has(groundBlk.typeId) && groundBlk.typeId !== "minecraft:lava";
-            const footFree = PASSABLE_BLOCKS.has(footBlk.typeId);
-            const headFree = PASSABLE_BLOCKS.has(headBlk.typeId);
-            if (groundSolid && footFree && headFree) {
+            if (!groundBlk) continue;
+            const groundSolid = !isBlockPassable(groundBlk) && groundBlk.typeId !== "minecraft:lava";
+            if (groundSolid && isBodyClearAt(dim, bx + 0.5, y, bz + 0.5)) {
                 return { x: bx + 0.5, y, z: bz + 0.5 };
             }
         } catch { }
     }
-    return { x: desired.x, y: refY, z: desired.z };
+    return fallbackPos ? { ...fallbackPos } : { x: desired.x, y: refY, z: desired.z };
+}
+
+/**
+ * 始点から dir 方向へ 0.7m 刻みで壁・段差を検査しながら進める最遠の安全地上座標を返す（壁貫通を完全防止）
+ */
+function traceSafeGroundMove(dim, startPos, dir, maxDist) {
+    let cur = { x: startPos.x, y: startPos.y, z: startPos.z };
+    let moved = 0;
+    const step = 0.7;
+
+    for (let d = step; d <= maxDist + 0.01; d += step) {
+        const nx = startPos.x + dir.x * Math.min(d, maxDist);
+        const nz = startPos.z + dir.z * Math.min(d, maxDist);
+        const bx = Math.floor(nx);
+        const bz = Math.floor(nz);
+        const baseY = Math.floor(cur.y);
+
+        let foundY = null;
+        // 1段登り・2段降りまで許容（高い壁は絶対に貫通・ワープしない）
+        for (const dy of [0, 1, -1, -2]) {
+            const ty = baseY + dy;
+            try {
+                const gBlk = dim.getBlock({ x: bx, y: ty - 1, z: bz });
+                if (!gBlk || isBlockPassable(gBlk) || gBlk.typeId === "minecraft:lava") continue;
+                if (isBodyClearAt(dim, nx, ty, nz)) {
+                    foundY = ty;
+                    break;
+                }
+            } catch { }
+        }
+
+        if (foundY === null) break; // 壁または崖に到達したら即停止！
+        cur = { x: nx, y: foundY, z: nz };
+        moved = Math.min(d, maxDist);
+    }
+
+    return { pos: cur, dist: moved };
 }
 
 function hit(b, target, mult) {
@@ -523,9 +592,10 @@ function tickProjectiles() {
 
 system.runInterval(tickProjectiles, 1);
 
-// ================= 移動・接近・後退（引き撃ち）モーション基盤 =================
-function dashTo(b, dest, steps, onStep, lookTarget = null) {
+// ================= 移動・接近・後退（引き撃ち）モーション基盤（壁貫通完全防止版） =================
+function dashTo(b, dest, steps, onStep, lookTarget = null, allowAir = false) {
     if (!alive(b)) return;
+    const dim = b.dimension;
     const start = { ...b.location };
     let i = 0;
     const id = system.runInterval(() => {
@@ -540,12 +610,25 @@ function dashTo(b, dest, steps, onStep, lookTarget = null) {
             y: start.y + (dest.y - start.y) * k,
             z: start.z + (dest.z - start.z) * k
         };
+        if (!allowAir && !isBodyClearAt(dim, pos.x, pos.y, pos.z)) {
+            system.clearRun(id);
+            return;
+        }
         const faceLoc = (lookTarget && alive(lookTarget))
             ? lookTarget.location
             : (lookTarget && typeof lookTarget.x === "number" ? lookTarget : dest);
         try {
-            b.teleport(pos, { facingLocation: faceLoc });
-        } catch { }
+            const ok = b.tryTeleport
+                ? b.tryTeleport(pos, { facingLocation: faceLoc, checkForBlocks: true })
+                : (b.teleport(pos, { facingLocation: faceLoc, checkForBlocks: true }), true);
+            if (ok === false) {
+                system.clearRun(id);
+                return;
+            }
+        } catch {
+            system.clearRun(id);
+            return;
+        }
         onStep?.(pos);
         if (i >= steps) system.clearRun(id);
     }, 1);
@@ -558,39 +641,44 @@ function approachToMelee(b, target, maxDashDist = 9.0, stopDist = 2.6, steps = 5
     const dz = target.location.z - g.z;
     const curDist = Math.hypot(dx, dz);
     if (curDist <= stopDist + 0.4) {
-        try { b.teleport(g, { facingLocation: target.location }); } catch { }
+        try { b.teleport(g, { facingLocation: target.location, checkForBlocks: true }); } catch { }
         return;
     }
     const moveDist = Math.min(maxDashDist, Math.max(0, curDist - stopDist));
     const dir = { x: dx / (curDist || 1), z: dz / (curDist || 1) };
-    const dest = findSafeGroundPos(b.dimension, {
-        x: g.x + dir.x * moveDist,
-        y: g.y,
-        z: g.z + dir.z * moveDist
-    }, target.location.y);
+    const traced = traceSafeGroundMove(b.dimension, g, dir, moveDist);
+    if (traced.dist < 0.6) return;
 
     fxShockRing(b.dimension, g, 0.4, 2.4, color, 0.25, 0.15);
-    dashTo(b, dest, steps, null, target);
+    dashTo(b, traced.pos, steps, null, target, false);
 }
 
 function retreatWhileCasting(b, target, retreatDist = 6.0, steps = 10, color = COLORS.suzaku, sideAngleDeg = null) {
     if (!alive(b)) return;
     const g = ground(b);
+    const dim = b.dimension;
     const refLoc = alive(target) ? target.location : { x: g.x + 1, y: g.y, z: g.z };
     const away = flat(refLoc, g);
-    const tilt = sideAngleDeg !== null ? sideAngleDeg : ((Math.random() < 0.5 ? 1 : -1) * 24);
-    const moveDir = rot(away, tilt);
-    const dest = findSafeGroundPos(b.dimension, {
-        x: g.x + moveDir.x * retreatDist,
-        y: g.y,
-        z: g.z + moveDir.z * retreatDist
-    }, g.y);
+    const primaryTilt = sideAngleDeg !== null ? sideAngleDeg : ((Math.random() < 0.5 ? 1 : -1) * 24);
 
-    dashTo(b, dest, steps, (pos) => {
-        if (Math.random() < 0.3) {
-            fxOrb(b.dimension, { x: pos.x, y: pos.y + 0.6, z: pos.z }, 0.85, color, 0.18);
+    // 後方に壁がある場合は、壁を貫通せず横方向へ沿って退避できる最も広い進路を選ぶ！
+    const candidateAngles = [primaryTilt, -primaryTilt, 0, 58, -58, 90, -90];
+    let best = { pos: g, dist: 0 };
+    for (const ang of candidateAngles) {
+        const res = traceSafeGroundMove(dim, g, rot(away, ang), retreatDist);
+        if (res.dist > best.dist) {
+            best = res;
+            if (best.dist >= retreatDist - 0.5) break;
         }
-    }, target ?? refLoc);
+    }
+
+    if (best.dist < 0.6) return; // 完全に囲まれていれば壁へ突っ込まずその場に留まる
+
+    dashTo(b, best.pos, Math.max(4, Math.round((best.dist / retreatDist) * steps)), (pos) => {
+        if (Math.random() < 0.3) {
+            fxOrb(dim, { x: pos.x, y: pos.y + 0.6, z: pos.z }, 0.85, color, 0.18);
+        }
+    }, target ?? refLoc, false);
 }
 
 // ================= 大型発光予兆＆立体ギミック基盤（重ね描きゼロ・軽量版） =================
@@ -812,16 +900,24 @@ const EVASION_MOVES = [
         const sideSign = Math.random() < 0.5 ? 1 : -1;
         const col = COLORS[form] ?? COLORS.suzaku;
 
-        let desired;
+        let safeDest = oldPos;
         if (MAGICAL_FORMS.has(form)) {
             const away = flat(refLoc, oldPos);
-            const backStep = rot(away, sideSign * 32);
-            desired = { x: oldPos.x + backStep.x * 8.2, y: oldPos.y, z: oldPos.z + backStep.z * 8.2 };
+            const angles = [sideSign * 32, -sideSign * 32, 0, 65, -65, 95, -95];
+            let best = { pos: oldPos, dist: 0 };
+            for (const ang of angles) {
+                const res = traceSafeGroundMove(dim, oldPos, rot(away, ang), 8.2);
+                if (res.dist > best.dist) {
+                    best = res;
+                    if (best.dist >= 7.5) break;
+                }
+            }
+            safeDest = best.pos;
         } else {
             const flank = rot(flat(refLoc, oldPos), sideSign * 85);
-            desired = { x: refLoc.x + flank.x * 3.2, y: refLoc.y, z: refLoc.z + flank.z * 3.2 };
+            const desired = { x: refLoc.x + flank.x * 3.2, y: refLoc.y, z: refLoc.z + flank.z * 3.2 };
+            safeDest = findSafeGroundPos(dim, desired, oldPos.y, oldPos);
         }
-        const safeDest = findSafeGroundPos(dim, desired, oldPos.y);
 
         fixedCircleAoe(b, oldPos, 4.5, 22, 1.5, col, (v) => {
             burn(v, 4);
@@ -831,7 +927,8 @@ const EVASION_MOVES = [
         playAnim(b, ANIM.CAST_BOLT, 18);
         try {
             dim.playSound("mob.endermen.portal", oldPos, { volume: 1.05, pitch: 1.45 });
-            b.teleport(safeDest, { facingLocation: refLoc });
+            if (b.tryTeleport) b.tryTeleport(safeDest, { facingLocation: refLoc, checkForBlocks: true });
+            else b.teleport(safeDest, { facingLocation: refLoc, checkForBlocks: true });
             fxMagicCircle(dim, safeDest, 2.8, col, 0.4, 0.15);
         } catch { }
         return 22;
@@ -850,13 +947,14 @@ const EVASION_MOVES = [
             y: tLoc.y,
             z: tLoc.z + behindDir.z * 3.2
         };
-        const safeDest = findSafeGroundPos(dim, desired, tLoc.y);
+        const safeDest = findSafeGroundPos(dim, desired, tLoc.y, oldPos);
         const lockedSlashDir = flat(safeDest, tLoc);
 
         fxPillar(dim, oldPos, 1.3, 4.2, COLORS.byakko, 0.38);
         try {
             dim.playSound("item.trident.thunder", oldPos, { volume: 0.8, pitch: 1.65 });
-            b.teleport(safeDest, { facingLocation: tLoc });
+            if (b.tryTeleport) b.tryTeleport(safeDest, { facingLocation: tLoc, checkForBlocks: true });
+            else b.teleport(safeDest, { facingLocation: tLoc, checkForBlocks: true });
             fxMagicCircle(dim, safeDest, 2.6, COLORS.byakko, 0.4, 0.15);
         } catch { }
 
@@ -906,20 +1004,16 @@ const EVASION_MOVES = [
             push(oldPos, v, 1.35, 0.42);
         }
 
-        const landDesired = {
-            x: oldPos.x + backDir.x * 8.0,
-            y: oldPos.y,
-            z: oldPos.z + backDir.z * 8.0
-        };
-        const safeLand = findSafeGroundPos(dim, landDesired, oldPos.y);
+        const tracedBack = traceSafeGroundMove(dim, oldPos, backDir, 8.0);
+        const safeLand = tracedBack.dist >= 1.2 ? tracedBack.pos : oldPos;
         const airPos = {
             x: (oldPos.x + safeLand.x) * 0.5,
-            y: safeLand.y + 4.4,
+            y: safeLand.y + 4.0,
             z: (oldPos.z + safeLand.z) * 0.5
         };
 
         playAnim(b, ANIM.LEAP_SLAM, 28);
-        dashTo(b, airPos, 5, null, attacker ?? refLoc);
+        dashTo(b, airPos, 5, null, attacker ?? refLoc, true);
 
         after(6, () => {
             if (alive(b)) fxMagicCircle(dim, b.location, 3.6, COLORS.kouryu, 0.42, 0.05);
@@ -949,7 +1043,7 @@ const EVASION_MOVES = [
         });
 
         after(20, () => {
-            if (alive(b)) dashTo(b, safeLand, 5, null, attacker ?? refLoc);
+            if (alive(b)) dashTo(b, safeLand, 5, null, attacker ?? refLoc, true);
         });
         return 28;
     }
@@ -1295,12 +1389,12 @@ const PATTERNS = {
                     z: (b.location.z + lockedDest.z) * 0.5
                 };
                 try { dim.playSound("mob.enderdragon.flap", b.location, { volume: 1.2, pitch: 0.75 }); } catch { }
-                dashTo(b, midAir, 6);
+                dashTo(b, midAir, 6, null, null, true);
             });
 
             after(20, () => {
                 if (!alive(b)) return;
-                dashTo(b, lockedDest, 3);
+                dashTo(b, lockedDest, 3, null, null, true);
                 try { dim.playSound("item.mace.smash_ground_heavy", lockedDest, { volume: 1.5, pitch: 0.7 }); } catch { }
 
                 jumpableWave(b, lockedDest, 19.0, 22, 1.5, COLORS.earth, (v) => push(lockedDest, v, 0.9, 0.5));
@@ -2154,12 +2248,12 @@ const PATTERNS = {
 
                     after(12, () => {
                         if (alive(b)) {
-                            dashTo(b, { x: lockedDest.x, y: lockedDest.y + 6.0, z: lockedDest.z }, 5);
+                            dashTo(b, { x: lockedDest.x, y: lockedDest.y + 6.0, z: lockedDest.z }, 5, null, null, true);
                         }
                     });
                     after(22, () => {
                         if (!alive(b)) return;
-                        dashTo(b, lockedDest, 3);
+                        dashTo(b, lockedDest, 3, null, null, true);
                         jumpableWave(b, lockedDest, 16.5, 20, 1.4, COLORS.kouryu, (p) => push(lockedDest, p, 1.1, 0.45));
                     });
                 });
@@ -2294,6 +2388,18 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
     if (hurt.hasTag("cw:fugeki_invulnerable")) {
         ev.damage = 0;
         ev.cancel = true;
+        const stInv = states.get(hurt.id);
+        const nowTick = system.currentTick;
+        if (!stInv || nowTick - (stInv.lastDeflectFxTick ?? 0) >= 5) {
+            if (stInv) stInv.lastDeflectFxTick = nowTick;
+            system.run(() => {
+                if (!alive(hurt)) return;
+                const g = ground(hurt);
+                fxShockRing(hurt.dimension, g, 0.7, 2.5, COLORS.kouryu, 0.25, 1.15);
+                fxOrb(hurt.dimension, chest(hurt), 1.4, COLORS.kouryu, 0.2);
+                try { hurt.dimension.playSound("item.shield.block", g, { volume: 1.0, pitch: 1.45 }); } catch { }
+            });
+        }
         return;
     }
 
@@ -2417,8 +2523,19 @@ function tick() {
                     for (const p of nearListeners(b.dimension, b.location, 72)) {
                         try { p.playSound("block.beacon.deactivate", { volume: 1.4, pitch: 0.9 }); } catch { }
                     }
-                } else if (now % 12 === 0) {
-                    fxMagicCircle(b.dimension, ground(b), 3.2, COLORS.kouryu, 0.58, 0.15);
+                } else if (now - (st.lastInvulnFxTick ?? 0) >= 8) {
+                    st.lastInvulnFxTick = now;
+                    const g = ground(b);
+                    const c = chest(b);
+                    const dim = b.dimension;
+                    const ang = (now * 15) % 360;
+                    // 無敵中であることが一目で分かる黄金の結界バリア（足元魔法陣＋胴体オーラ柱＋周回神光2玉）
+                    fxMagicCircle(dim, g, 2.3, COLORS.kouryu, 0.45, 0.14);
+                    fxPillar(dim, g, 1.25, 1.5, COLORS.kouryu, 0.42);
+                    for (const off of [0, 180]) {
+                        const d = rot({ x: 1, z: 0 }, ang + off);
+                        fxOrb(dim, { x: c.x + d.x * 1.45, y: c.y + Math.sin(now * 0.2) * 0.35, z: c.z + d.z * 1.45 }, 0.75, COLORS.kouryu, 0.42);
+                    }
                 }
             }
 
