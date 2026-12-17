@@ -77,9 +77,10 @@ async function movemoney(player) {
             actionmoney = amount;
             action = "add";
         } else if (operation === 1) { // 減らす
-            Util.addMoney(selectedPlayer, -amount);
-            newMoney = Math.max(0, currentMoney - amount); // マイナスにならないように
-            actionmoney = -amount;
+            const removeAmount = Math.min(amount, Math.max(0, currentMoney)); // マイナスにならないように
+            Util.addMoney(selectedPlayer, -removeAmount);
+            newMoney = currentMoney - removeAmount;
+            actionmoney = -removeAmount;
             action = "remove";
         } else if (operation === 2) { // 設定
             Util.setMoney(selectedPlayer, amount);
@@ -577,7 +578,10 @@ async function CountryDataEditBasic(player, countryData) {
             }
         }
         d.description = String(res.formValues[1]);
-        d.money = Number(res.formValues[2]) || 0;
+        // 国庫は、欄を書き換えたときだけ変える（開いている間の入出金を戻さない）。マイナスにはしない
+        if (String(res.formValues[2]) !== String(countryData.money ?? 0)) {
+            d.money = Math.max(0, Number(res.formValues[2]) || 0);
+        }
         d.isPeace = Boolean(res.formValues[3]);
         d.chunkAmount = Number(res.formValues[4]) || 0;
         d.wardeath = Number(res.formValues[5]) || 0;
