@@ -101,3 +101,6 @@ system.runInterval(() => {
 
     http.request(request).catch(() => { });
 }, 100);
+
+// 本番の取り込みスクリプトが、この行がログに出たのを見てアップデートを告知する。import が1つでも読めないとここまで来ない。消したり上へ動かしたりしない
+console.warn("[CountryWars] loaded");
