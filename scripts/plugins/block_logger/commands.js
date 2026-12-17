@@ -3,11 +3,14 @@ import { ActionFormData, ModalFormData } from "@minecraft/server-ui";
 import { query } from "./sender.js";
 import { ACTION_COLOR, ACTION_LABEL, rowDetail, rowLine, short, shortTime, extraSummary } from "./util.js";
 import { toggleInspect, isInspecting } from "./inspect.js";
+import { forceShow, resolveName } from "./forms.js";
+import { rollbackMenu } from "./rollback.js";
 
 const { world, system } = server;
 
 // /cw:blocklog … ブロックログを調べる画面（周辺・人・その場にいた人・調査モード）
 // /cw:inspect  … 調査モードの切り替え
+// /cw:rollback … 巻き戻し（rollback.js）
 
 system.beforeEvents.startup.subscribe((ev) => {
     ev.customCommandRegistry.registerCommand(
@@ -40,16 +43,6 @@ system.beforeEvents.startup.subscribe((ev) => {
     );
 });
 
-/** チャットを開いていて「UserBusy」で開けないときは、開けるまで少し待って出し直す */
-async function forceShow(player, form) {
-    for (let i = 0; i < 200; i++) {
-        const res = await form.show(player);
-        if (res.cancelationReason !== "UserBusy") return res;
-        await new Promise((resolve) => system.run(resolve));
-    }
-    return { canceled: true };
-}
-
 const KINDS = [
     ["すべて", []],
     ["破壊・設置", ["Break", "Place"]],
@@ -60,6 +53,7 @@ const KINDS = [
     ["バケツ・火", ["Use"]],
     ["動物・村人などを倒した", ["Kill"]],
     ["未遂（保護で止められた）", ["Denied"]],
+    ["巻き戻し", ["Restore"]],
 ];
 const PERIODS = [
     ["全期間", 0],
@@ -94,13 +88,15 @@ async function mainMenu(player) {
         .button("この周りを調べる")
         .button("プレイヤーで調べる")
         .button("この周りにいた人")
-        .button(isInspecting(player) ? "調査モードを OFF にする" : "調査モードを ON にする\n§8叩いた場所の履歴を出す");
+        .button(isInspecting(player) ? "調査モードを OFF にする" : "調査モードを ON にする\n§8叩いた場所の履歴を出す")
+        .button("§c巻き戻す・取り消す");
     const res = await forceShow(player, form);
     if (res.canceled) return;
     if (res.selection === 0) return areaSearch(player, {});
     if (res.selection === 1) return playerSearch(player);
     if (res.selection === 2) return nearbySearch(player);
     if (res.selection === 3) return toggleInspect(player);
+    if (res.selection === 4) return rollbackMenu(player);
 }
 
 // ---------- この周り ----------
@@ -159,29 +155,6 @@ async function playerSearch(player, preName) {
         if (!name) return;
     }
     return runPlayerSearch(player, name, PERIODS[periodIndex], KINDS[kindIndex]);
-}
-
-/** 入力した名前（一部）から、記録にある名前を 1 つ選ぶ */
-async function resolveName(player, typed) {
-    let rows;
-    try {
-        rows = await query("/block-log/players", { q: typed });
-    } catch (e) {
-        player.sendMessage(`§c[ブロックログ] 名前を調べられませんでした: ${e}`);
-        return undefined;
-    }
-    const exact = rows.find((r) => r.name.toLowerCase() === typed.toLowerCase());
-    if (exact) return exact.name;
-    if (rows.length === 0) {
-        player.sendMessage(`§c[ブロックログ] 「${typed}」に合う名前は記録にありません`);
-        return undefined;
-    }
-    if (rows.length === 1) return rows[0].name;
-    const form = new ActionFormData().title("§e名前を選ぶ§r").body(`「${typed}」を含む名前（最後に記録がある順）`);
-    for (const r of rows) form.button(`${r.name}\n§8最後: ${shortTime(r.lastSeen)}`);
-    const res = await forceShow(player, form);
-    if (res.canceled) return undefined;
-    return rows[res.selection].name;
 }
 
 async function runPlayerSearch(player, name, period, kind) {
