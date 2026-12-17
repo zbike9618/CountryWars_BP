@@ -28,6 +28,7 @@ import "./events/winter/yata_mirror.js";
 import "./events/winter/yasakani_magatama.js";
 import "./events/winter/candy_cane_scythe.js";
 import "./events/winter/wool_armor.js";
+import "./events/winter/omamori.js";
 import "./events/winter/christ_cross.js";
 import "./events/winter/mochi_pickaxe.js";
 import "./candy.js";
