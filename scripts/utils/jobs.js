@@ -95,6 +95,10 @@ world.afterEvents.playerBreakBlock.subscribe(ev => {
  */
 world.afterEvents.playerPlaceBlock.subscribe(ev => {
     const { player, block } = ev;
+    // バケツを使ったときもこのイベントが来るので、設置に数えない
+    const held = player.getComponent("minecraft:inventory")?.container?.getItem(player.selectedSlotIndex);
+    if (held?.typeId.endsWith("bucket")) return;
+
     const blockId = block.typeId;
 
     for (const jobId of ["builder", "farmer"]) { // ← 制限！
