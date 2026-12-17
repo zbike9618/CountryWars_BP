@@ -1,7 +1,7 @@
 // 羊毛アーマー (cw:wool_helmet / cw:wool_chestplate / cw:wool_leggings / cw:wool_boots)
-// - 1部位ごと【ふわふわクッション】: 落下ダメージを1部位につき20%軽減（4部位フルで80%軽減＋着地時に羊毛ふわっと演出）
+// - 1部位ごと【ふわふわクッション】: 落下ダメージを1部位につき25%軽減（4部位フルで100%軽減＋着地時に羊毛ふわっと演出）
 // - 2部位以上【あったか羊毛】: 凍結ダメージ(freezing)を完全無効化 ＋ 移動速度低下(slowness)を素早く軽減 ＋ 再生I(Regeneration I)
-// - 4部位フルセット【もこもこ弾力バリア】: 最大HP+4(体力増強I) ＋ 被弾時に25%の確率(CT4秒)で被ダメ35%軽減＆近接攻撃者をポンッと弾き返す！
+// - 4部位フルセット【もこもこ弾力バリア】: 最大HP+4(体力増強I) ＋ 被弾時に50%の確率(CT4秒)で被ダメ100%軽減＆近接攻撃者をポンッと弾き返す！
 import { world, system, EquipmentSlot, EntityDamageCause } from "@minecraft/server";
 
 const WOOL_SLOTS = [
@@ -166,11 +166,16 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
         return;
     }
 
-    // 落下ダメージを1部位につき20%軽減（最大80%軽減・軽減分を耐久力消費）
+    // 落下ダメージを1部位につき25%軽減（4部位フルで100%軽減・軽減分を耐久力消費）
     if (cause === EntityDamageCause.fall) {
-        const reduction = Math.min(0.80, pieces * 0.20);
+        const reduction = Math.min(1.0, pieces * 0.25);
         const reduced = ev.damage * reduction;
-        ev.damage -= reduced;
+        if (reduction >= 1.0) {
+            ev.damage = 0;
+            ev.cancel = true;
+        } else {
+            ev.damage -= reduced;
+        }
         system.run(() => {
             if (!player.isValid) return;
             consumeWoolArmorDurability(player, reduced);
@@ -186,13 +191,14 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
         return;
     }
 
-    // 4部位フルセット固有: もこもこ弾力バリア（25%確率・CT4秒で被ダメ35%カット＆軽減分を耐久力消費＋攻撃者を弾き返す）
+    // 4部位フルセット固有: もこもこ弾力バリア（50%確率・CT4秒で被ダメ100%カット＆軽減分を耐久力消費＋攻撃者を弾き返す）
     if (pieces >= 4 && cause !== EntityDamageCause.void && cause !== EntityDamageCause.selfDestruct) {
         const now = system.currentTick;
-        if (now >= (bounceCdMap.get(player.id) ?? 0) && Math.random() < 0.25) {
+        if (now >= (bounceCdMap.get(player.id) ?? 0) && Math.random() < 0.50) {
             bounceCdMap.set(player.id, now + BOUNCE_COOLDOWN_TICKS);
-            const reduced = ev.damage * 0.35;
-            ev.damage -= reduced;
+            const reduced = ev.damage;
+            ev.damage = 0;
+            ev.cancel = true;
             const attacker = ev.damageSource?.damagingEntity;
 
             system.run(() => {
