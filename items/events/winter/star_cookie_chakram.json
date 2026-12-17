@@ -1,0 +1,53 @@
+{
+  "format_version": "1.21.10",
+  "minecraft:item": {
+    "description": {
+      "identifier": "cw:star_cookie_chakram",
+      "menu_category": {
+        "group": "itemGroup.name.sword",
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:can_destroy_in_creative": false,
+      "minecraft:max_stack_size": 1,
+      "minecraft:hand_equipped": true,
+      "minecraft:icon": "star_cookie_chakram",
+      "minecraft:damage": 8,
+      "minecraft:enchantable": {
+        "value": 16,
+        "slot": "sword"
+      },
+      "minecraft:durability": {
+        "max_durability": 1800
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "minecraft:cookie",
+              "minecraft:sugar",
+              "minecraft:gold_ingot"
+            ],
+            "repair_amount": "query.max_durability * 0.25"
+          },
+          {
+            "items": [
+              "cw:star_cookie_chakram"
+            ],
+            "repair_amount": "context.other->query.remaining_durability + 0.12 * context.other->query.max_durability"
+          }
+        ]
+      },
+      "minecraft:cooldown": {
+        "category": "cw:star_cookie_chakram",
+        "duration": 0
+      },
+      "minecraft:tags": {
+        "tags": [
+          "minecraft:is_sword"
+        ]
+      }
+    }
+  }
+}

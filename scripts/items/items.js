@@ -31,6 +31,7 @@ import "./events/winter/wool_armor.js";
 import "./events/winter/omamori.js";
 import "./events/winter/christ_cross.js";
 import "./events/winter/mochi_pickaxe.js";
+import "./events/winter/star_cookie_chakram.js";
 import "./candy.js";
 import "./shogo_ticket.js";
 
