@@ -37,49 +37,15 @@ export class Chunk {
      * @param {Object} countryData 
      */
     static async buy(player, countryData) {
-        const playerData = playerDatas.get(player.id)
         if (player.dimension.id !== "minecraft:overworld") {
             player.sendMessage({ translate: "cw.chunk.buy.overworld" })
             return;
         }
-        if (!playerData || !playerData.country) {
-            player.sendMessage({ translate: "cw.form.unjoincountry" })
-            return;
-        }
-        if (!hasPermission(player, "chunk_buy")) {
-            player.sendMessage({ translate: "cw.scform.permission.nopermission" })
-            return;
-        }
-        if (countryData.warcountry && countryData.warcountry.length > 0) {
-            player.sendMessage({ translate: "cw.chunk.buy.war" })
-            return;
-        }
-        if (countryData.chunkAmount >= config.maxchunk) {
-            player.sendMessage({ translate: "cw.chunk.buy.maxchunk", with: [String(config.maxchunk)] })
-            return;
-        }
-        const cc = this.checkChunk(this.positionToChunkId(player.location, player.dimension.id))
-        if (cc !== "wasteland") {
-            player.sendMessage({ translate: "cw.chunk.buy.already", with: [countryDatas.get(cc)?.name || "Unknown"] })
-            return;
-        }
-
+        // 買う場所は画面を開いた時点のチャンクに決める（画面を開いている間に動いても変わらない）
         const cx = Math.floor(player.location.x / 16);
         const cz = Math.floor(player.location.z / 16);
-        const margin = config.chunkBuyMargin || 0;
-        if (margin > 0) {
-            for (let dx = -margin; dx <= margin; dx++) {
-                for (let dz = -margin; dz <= margin; dz++) {
-                    if (dx === 0 && dz === 0) continue;
-                    const checkId = player.dimension.id === "minecraft:overworld" ? `${cx + dx}_${cz + dz}` : `${player.dimension.id}_${cx + dx}_${cz + dz}`;
-                    const nearCc = this.checkChunk(checkId);
-                    if (nearCc !== "wasteland" && nearCc !== countryData.id) {
-                        player.sendMessage(`§c半径${margin}チャンク以内に違う国があるため購入できません。`);
-                        return;
-                    }
-                }
-            }
-        }
+        const chunkId = `${cx}_${cz}`;
+        if (!this.canBuy(player, countryData, cx, cz)) return;
         const form = new MessageFormData()
         form.title({ translate: "cw.chunk.buy.title" })
         form.body({ translate: "cw.chunk.buy.body", with: [String(config.chunkprice), String(countryData.money)] })
@@ -88,20 +54,86 @@ export class Chunk {
         const res = await form.show(player)
         if (res.canceled) return;
         if (res.selection === 0) {
+            // 画面を開いている間に変わっているかもしれないので、国とチャンクを読み直して確かめる
+            const latest = countryDatas.get(countryData.id)
+            if (!this.canBuy(player, latest, cx, cz)) return;
 
-            if (countryData.money < config.chunkprice) {
+            if (latest.money < config.chunkprice) {
                 player.sendMessage({ translate: "cw.form.nomoney" })
                 return;
             }
 
             player.sendMessage({ translate: "cw.chunk.buy.success" })
-            countryData.money -= config.chunkprice;
-            countryDatas.set(countryData.id, countryData)
-            this.setChunk(this.positionToChunkId(player.location, player.dimension.id), countryData)
+            latest.money -= config.chunkprice;
+            this.setChunk(chunkId, latest)
 
         }
     }
+    // 購入できるか（画面を開く前と、確定した後に呼ぶ）。チャンクはオーバーワールドの cx, cz
+    static canBuy(player, countryData, cx, cz) {
+        const playerData = playerDatas.get(player.id)
+        if (!playerData || !playerData.country || !countryData || playerData.country !== countryData.id) {
+            player.sendMessage({ translate: "cw.form.unjoincountry" })
+            return false;
+        }
+        if (!hasPermission(player, "chunk_buy")) {
+            player.sendMessage({ translate: "cw.scform.permission.nopermission" })
+            return false;
+        }
+        if (countryData.warcountry && countryData.warcountry.length > 0) {
+            player.sendMessage({ translate: "cw.chunk.buy.war" })
+            return false;
+        }
+        if (countryData.chunkAmount >= config.maxchunk) {
+            player.sendMessage({ translate: "cw.chunk.buy.maxchunk", with: [String(config.maxchunk)] })
+            return false;
+        }
+        const cc = this.checkChunk(`${cx}_${cz}`)
+        if (cc !== "wasteland") {
+            player.sendMessage({ translate: "cw.chunk.buy.already", with: [countryDatas.get(cc)?.name || "Unknown"] })
+            return false;
+        }
+
+        const margin = config.chunkBuyMargin || 0;
+        if (margin > 0) {
+            for (let dx = -margin; dx <= margin; dx++) {
+                for (let dz = -margin; dz <= margin; dz++) {
+                    if (dx === 0 && dz === 0) continue;
+                    const nearCc = this.checkChunk(`${cx + dx}_${cz + dz}`);
+                    if (nearCc !== "wasteland" && nearCc !== countryData.id) {
+                        player.sendMessage(`§c半径${margin}チャンク以内に違う国があるため購入できません。`);
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
+    }
     static async sell(player, chunkId) {
+        const countryData = this.canSell(player, chunkId)
+        if (!countryData) return;
+        const form = new MessageFormData()
+        form.title({ translate: "cw.chunk.sell.title" })
+        form.body({ translate: "cw.chunk.sell.check", with: [String(config.chunkprice / 2)] })
+        form.button1({ translate: "cw.form.sell" })
+        form.button2({ translate: "cw.form.cancel" })
+        const res = await form.show(player)
+        if (res.canceled) return;
+        if (res.selection === 0) {
+            // 画面を開いている間に売られたり国が変わったりしていないか、読み直して確かめる
+            const latest = this.canSell(player, chunkId)
+            if (!latest) return;
+
+            player.sendMessage({ translate: "cw.chunk.sell.success", with: [String(latest.money), String(latest.money + config.chunkprice / 2)] })
+            latest.money += config.chunkprice / 2;
+            latest.chunkAmount -= 1;
+            countryDatas.set(latest.id, latest)
+            chunkDatas.delete(chunkId);
+
+        }
+    }
+    // 売却できるなら、そのチャンクを持つ国の今のデータを返す（画面を開く前と、確定した後に呼ぶ）
+    static canSell(player, chunkId) {
         const playerData = playerDatas.get(player.id)
         const chunkData = chunkDatas.get(chunkId);
         if (!chunkData) {
@@ -109,7 +141,7 @@ export class Chunk {
             return;
         }
         const countryData = countryDatas.get(chunkData.country)
-        if (!playerData || chunkData.country != playerData.country) {
+        if (!playerData || !countryData || chunkData.country != playerData.country) {
             player.sendMessage({ translate: "cw.chunk.sell.notfound" })
             return;
         }
@@ -121,30 +153,13 @@ export class Chunk {
             player.sendMessage({ translate: "cw.chunk.sell.war" })
             return;
         }
-        const form = new MessageFormData()
-        form.title({ translate: "cw.chunk.sell.title" })
-        form.body({ translate: "cw.chunk.sell.check", with: [String(config.chunkprice / 2)] })
-        form.button1({ translate: "cw.form.sell" })
-        form.button2({ translate: "cw.form.cancel" })
-        const res = await form.show(player)
-        if (res.canceled) return;
-        if (res.selection === 0) {
-
-            player.sendMessage({ translate: "cw.chunk.sell.success", with: [String(countryData.money), String(countryData.money + config.chunkprice / 2)] })
-            countryData.money += config.chunkprice / 2;
-            countryData.chunkAmount -= 1;
-            countryDatas.set(countryData.id, countryData)
-            chunkDatas.delete(chunkId);
-
-        }
+        return countryData;
     }
     static setChunk(chunkId, countryData) {
         const chunk = this.checkChunk(chunkId);
         if (chunk !== "wasteland" && chunk !== "admin") {
             const enemyData = countryDatas.get(chunk);
-            world.sendMessage(`${enemyData.chunkAmount}`)
             enemyData.chunkAmount -= 1;
-            world.sendMessage(`${enemyData.chunkAmount}`)
             countryDatas.set(chunk, enemyData)
         }
         chunkDatas.set(chunkId, {
@@ -689,7 +704,8 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
             const dist = Math.hypot(dx, dz) || 0.1;
             system.run(() => {
                 if (entity.isValid) {
-                    entity.applyKnockback(dx / dist, dz / dist, 1.6, 0.8);
+                    // applyKnockback({ x, z }: 向き×水平の強さ, 垂直の強さ)
+                    entity.applyKnockback({ x: dx / dist * 1.6, z: dz / dist * 1.6 }, 0.8);
                 }
             });
             return;
@@ -740,7 +756,11 @@ world.beforeEvents.explosion.subscribe((ev) => {
                 const dx = entity.location.x - explosionLoc.x;
                 const dz = entity.location.z - explosionLoc.z;
                 const dist = Math.hypot(dx, dz) || 0.1;
-                entity.applyKnockback(dx / dist, dz / dist, Math.max(0.8, 2.0 - dist * 0.3), 0.85);
+                const strength = Math.max(0.8, 2.0 - dist * 0.3);
+                // ノックバックを受けられないエンティティで止まらず、ほかのエンティティにも効かせる
+                try {
+                    entity.applyKnockback({ x: dx / dist * strength, z: dz / dist * strength }, 0.85);
+                } catch { }
             }
         });
         return;
