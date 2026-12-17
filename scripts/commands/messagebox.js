@@ -339,7 +339,13 @@ async function readMessage(player, selection, type) {
             }
         }
         if (type == "invitecountry") {
-            Country.join(player, countryDatas.get(selection));
+            // 国が消えていたら、知らせて招待を消す（下で消す）
+            const countryData = countryDatas.get(selection);
+            if (countryData) {
+                Country.join(player, countryData);
+            } else {
+                player.sendMessage({ translate: "cw.error.country_not_found" });
+            }
         }
     }
 
