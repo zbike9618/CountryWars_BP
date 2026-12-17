@@ -8,6 +8,7 @@ import { Util } from "../utils/util";
 import * as Discordrelay from "../utils/discord"
 import { sendDataForPlayers } from "../utils/sendData";
 import { Announcement } from "../utils/announcement";
+import { acceptTpa } from "./tpaccept";
 const countryDatas = new Dypro("country");
 const playerDatas = new Dypro("player");
 system.beforeEvents.startup.subscribe(ev => {
@@ -317,26 +318,9 @@ async function readMessage(player, selection, type) {
     if (res.canceled) return;
 
     if (res.selection == 0) {
-        if (type == "tpa") {
-            const combatRem = Util.isCombatCooling(player);
-            if (combatRem > 0) {
-                player.sendMessage(`§cダメージを受けてから5秒間はtpaを使用できません (残り${combatRem}秒)§r`);
-                return;
-            }
-            const target = world.getAllPlayers().find(p => p.id === selection) || world.getEntity(selection);
-            if (target) {
-                player.teleport(target.location);
-            } else {
-                player.sendMessage("プレイヤーが見つかりませんでした。");
-            }
-        }
-        if (type == "tpaRequest") {
-            const target = world.getAllPlayers().find(p => p.id === selection) || world.getEntity(selection);
-            if (target) {
-                target.teleport(player.location);
-            } else {
-                player.sendMessage("プレイヤーが見つかりませんでした。");
-            }
+        if (type == "tpa" || type == "tpaRequest") {
+            // /tpa の受信リストと同じ処理。戦闘中で飛ばせなかったときは、リストに残して終わる
+            if (!acceptTpa(player, selection, type)) return;
         }
         if (type == "invitecountry") {
             Country.join(player, countryDatas.get(selection));
