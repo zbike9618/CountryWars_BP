@@ -1,6 +1,6 @@
 import { world } from "@minecraft/server";
-import { Dypro } from "../utils/dypro.js";
-import { Util } from "../utils/util.js";
+import { Dypro } from "../../utils/dypro.js";
+import { Util } from "../../utils/util.js";
 
 const playerDatas = new Dypro("player");
 const TITLE_NAME = "お菓子は上げる派の";
@@ -9,6 +9,7 @@ const SCOREBOARD_OBJ_ID = "cw:give_candy";
 // 対象のお菓子アイテムID一覧
 const CANDY_ITEM_IDS = new Set([
     "cw:halloween_candy",
+    "cw:mochi",
     "minecraft:cookie",
     "minecraft:pumpkin_pie",
     "minecraft:cake",

@@ -8,35 +8,18 @@
 						{
 							"wants": [
 								{
-									"item": "cw:halloween_candy",
-									"quantity": 1
+									"item": "cw:mochi",
+									"quantity": 10
 								}
 							],
 							"gives": [
 								{
-									"item": "cw:candy",
-									"quantity": 1
-								}
-							],
-							"trader_exp": 0,
-							"max_uses": -1,
-							"reward_exp": false
-						},
-						{
-							"wants": [
-								{
-									"item": "cw:halloween_candy",
-									"quantity": 30
-								}
-							],
-							"gives": [
-								{
-									"item": "cw:candy_sword",
+									"item": "cw:mochi_pickaxe",
 									"quantity": 1,
 									"functions": [
 										{
 											"function": "set_lore",
-											"lore": "§fお菓子を消費して大ダメージ"
+											"lore": "§f範囲採掘"
 										}
 									]
 								}
@@ -48,18 +31,18 @@
 						{
 							"wants": [
 								{
-									"item": "cw:halloween_candy",
+									"item": "cw:mochi",
 									"quantity": 30
 								}
 							],
 							"gives": [
 								{
-									"item": "cw:ghost_pickaxe",
+									"item": "cw:kachimamori",
 									"quantity": 1,
 									"functions": [
 										{
 											"function": "set_lore",
-											"lore": "§f鉱石を掘るとたまにドロップ率3倍"
+											"lore": "§fオフハンドに持つことで能力がほんのりアップ"
 										}
 									]
 								}
@@ -71,18 +54,18 @@
 						{
 							"wants": [
 								{
-									"item": "cw:halloween_candy",
+									"item": "cw:mochi",
 									"quantity": 30
 								}
 							],
 							"gives": [
 								{
-									"item": "cw:phantom_boots",
+									"item": "cw:kenkyaku_omamori",
 									"quantity": 1,
 									"functions": [
 										{
 											"function": "set_lore",
-											"lore": "§f空中ジャンプできる"
+											"lore": "§fオフハンドに持つことで能力がほんのりアップ"
 										}
 									]
 								}
@@ -94,18 +77,18 @@
 						{
 							"wants": [
 								{
-									"item": "cw:halloween_candy",
+									"item": "cw:mochi",
 									"quantity": 30
 								}
 							],
 							"gives": [
 								{
-									"item": "cw:black_scythe",
+									"item": "cw:yakuyoke_omamori",
 									"quantity": 1,
 									"functions": [
 										{
 											"function": "set_lore",
-											"lore": "§f範囲攻撃といえば..."
+											"lore": "§fオフハンドに持つことで能力がほんのりアップ"
 										}
 									]
 								}
@@ -117,18 +100,18 @@
 						{
 							"wants": [
 								{
-									"item": "cw:halloween_candy",
+									"item": "cw:mochi",
 									"quantity": 30
 								}
 							],
 							"gives": [
 								{
-									"item": "cw:blood_axe",
+									"item": "cw:ice_bow",
 									"quantity": 1,
 									"functions": [
 										{
 											"function": "set_lore",
-											"lore": "§f捨て身の重撃と防具破壊"
+											"lore": "§f強い弓"
 										}
 									]
 								}
@@ -140,31 +123,8 @@
 						{
 							"wants": [
 								{
-									"item": "cw:halloween_candy",
+									"item": "cw:mochi",
 									"quantity": 30
-								}
-							],
-							"gives": [
-								{
-									"item": "cw:cursed_sword",
-									"quantity": 1,
-									"functions": [
-										{
-											"function": "set_lore",
-											"lore": "§f攻撃するたびに呪いが侵食する"
-										}
-									]
-								}
-							],
-							"trader_exp": 0,
-							"max_uses": -1,
-							"reward_exp": false
-						},
-						{
-							"wants": [
-								{
-									"item": "cw:halloween_candy",
-									"quantity": 40
 								}
 							],
 							"gives": [
@@ -174,7 +134,7 @@
 									"functions": [
 										{
 											"function": "set_lore",
-											"lore": "§f前:ハロウィン好きの"
+											"lore": "§f前:冬好きの"
 										}
 									]
 								}
@@ -186,8 +146,8 @@
 						{
 							"wants": [
 								{
-									"item": "cw:halloween_candy",
-									"quantity": 40
+									"item": "cw:mochi",
+									"quantity": 30
 								}
 							],
 							"gives": [
@@ -197,30 +157,7 @@
 									"functions": [
 										{
 											"function": "set_lore",
-											"lore": "§f後:驚かせ屋"
-										}
-									]
-								}
-							],
-							"trader_exp": 0,
-							"max_uses": -1,
-							"reward_exp": false
-						},
-						{
-							"wants": [
-								{
-									"item": "cw:halloween_candy",
-									"quantity": 64
-								}
-							],
-							"gives": [
-								{
-									"item": "cw:pumpkin_doll",
-									"quantity": 1,
-									"functions": [
-										{
-											"function": "set_lore",
-											"lore": "§fハロウィーン記念"
+											"lore": "§f後:枯野人"
 										}
 									]
 								}
