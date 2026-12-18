@@ -267,8 +267,6 @@ export class War {
 
         // 倍率を適用
         number = Math.floor(number * winMultiplier * loseMultiplier);
-        // 賠償は負けた国の国庫にある分まで（国庫をマイナスにしない。勝った国には実際に払えた額が入る）
-        number = Math.max(0, Math.min(number, Math.floor(loserData.money || 0)));
 
         // データのリセットと更新
         winnerData.winStreak = newWinnerStreak;
