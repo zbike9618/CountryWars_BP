@@ -578,9 +578,9 @@ async function CountryDataEditBasic(player, countryData) {
             }
         }
         d.description = String(res.formValues[1]);
-        // 国庫は、欄を書き換えたときだけ変える（開いている間の入出金を戻さない）。マイナスにはしない
+        // 国庫は、欄を書き換えたときだけ変える（開いている間の入出金を戻さない）
         if (String(res.formValues[2]) !== String(countryData.money ?? 0)) {
-            d.money = Math.max(0, Number(res.formValues[2]) || 0);
+            d.money = Number(res.formValues[2]) || 0;
         }
         d.isPeace = Boolean(res.formValues[3]);
         d.chunkAmount = Number(res.formValues[4]) || 0;

@@ -165,8 +165,8 @@ export class Country {
             current = countryDatas.get(deletedCountryId) || current;
         }
         const players = [...current.players];
-        //国庫の50%を国王に、残りの50%を国民に分配する。国庫がマイナスのときは配らない（0として扱う）
-        const money = Math.max(0, Number(current.money) || 0);
+        //国庫の50%を国王に、残りの50%を国民に分配する（国庫は削除の直前に読み直した値。マイナスならマイナスを分ける）
+        const money = current.money;
         const memberShare = players.length > 0 ? Math.floor(money * 0.5 / players.length) : 0;
         for (const playerId of players) {
             tryEach(`player ${playerId}`, () => {
