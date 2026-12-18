@@ -11,8 +11,8 @@
             {
               "function": "set_count",
               "count": {
-                "min": 50,
-                "max": 60
+                "min": 30,
+                "max": 40
               }
             }
           ]
