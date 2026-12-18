@@ -5,12 +5,15 @@
       "entries": [
         {
           "type": "item",
-          "name": "minecraft:coal",
+          "name": "cw:mochi",
           "weight": 1,
           "functions": [
             {
               "function": "set_count",
-              "count": { "min": 16, "max": 32 }
+              "count": {
+                "min": 5,
+                "max": 8
+              }
             }
           ]
         }
@@ -21,39 +24,23 @@
       "entries": [
         {
           "type": "item",
-          "name": "minecraft:coal_block",
-          "weight": 1,
+          "name": "cw:candy_cane_scythe",
+          "weight": 5,
           "functions": [
             {
               "function": "set_count",
-              "count": { "min": 2, "max": 5 }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "rolls": 1,
-      "entries": [
-        {
-          "type": "item",
-          "name": "minecraft:diamond",
-          "weight": 2,
-          "functions": [
-            {
-              "function": "set_count",
-              "count": { "min": 2, "max": 5 }
+              "count": 1
             }
           ]
         },
         {
           "type": "item",
-          "name": "minecraft:gold_ingot",
-          "weight": 3,
+          "name": "minecraft:air",
+          "weight": 95,
           "functions": [
             {
               "function": "set_count",
-              "count": { "min": 5, "max": 12 }
+              "count": 1
             }
           ]
         }
@@ -61,4 +48,3 @@
     }
   ]
 }
-

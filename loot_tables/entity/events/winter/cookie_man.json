@@ -5,14 +5,42 @@
       "entries": [
         {
           "type": "item",
-          "name": "minecraft:cookie",
+          "name": "cw:mochi",
+          "weight": 1,
           "functions": [
             {
               "function": "set_count",
               "count": {
-                "min": 8,
-                "max": 16
+                "min": 1,
+                "max": 2
               }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "rolls": 1,
+      "entries": [
+        {
+          "type": "item",
+          "name": "cw:star_cookie_chakram",
+          "weight": 5,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": 1
+            }
+          ]
+        },
+        {
+          "type": "item",
+          "name": "minecraft:air",
+          "weight": 95,
+          "functions": [
+            {
+              "function": "set_count",
+              "count": 1
             }
           ]
         }
@@ -20,4 +48,3 @@
     }
   ]
 }
-

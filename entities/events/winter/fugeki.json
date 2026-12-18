@@ -9,13 +9,19 @@
       "properties": {
         "cw:form": {
           "type": "int",
-          "range": [0, 4],
+          "range": [
+            0,
+            4
+          ],
           "default": 0,
           "client_sync": true
         },
         "cw:anim": {
           "type": "int",
-          "range": [0, 8],
+          "range": [
+            0,
+            8
+          ],
           "default": 0,
           "client_sync": true
         },
@@ -53,7 +59,15 @@
     },
     "components": {
       "minecraft:type_family": {
-        "family": ["winter", "fugeki", "raid_boss", "winter_boss", "boss", "monster", "mob"]
+        "family": [
+          "winter",
+          "fugeki",
+          "raid_boss",
+          "winter_boss",
+          "boss",
+          "monster",
+          "mob"
+        ]
       },
       "minecraft:collision_box": {
         "width": 0.8,
@@ -71,9 +85,6 @@
             "deals_damage": "no"
           }
         ]
-      },
-      "minecraft:loot": {
-        "table": "loot_tables/entity/events/winter/fugeki.json"
       },
       "minecraft:movement": {
         "value": 0.36
@@ -115,14 +126,54 @@
           {
             "filters": {
               "any_of": [
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "dear" },
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "zodiac_sheep" },
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "cookie_man" },
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "daruma_boss" },
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "daruma_core" },
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "black_santa" },
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "pumpkinman" },
-                { "test": "is_family", "subject": "other", "operator": "==", "value": "irongolem" }
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "dear"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "zodiac_sheep"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "cookie_man"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "daruma_boss"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "daruma_core"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "black_santa"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "pumpkinman"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "irongolem"
+                }
               ]
             },
             "max_dist": 52
@@ -168,23 +219,33 @@
     "events": {
       "minecraft:entity_spawned": {
         "add": {
-          "component_groups": ["cw:mode_physical"]
+          "component_groups": [
+            "cw:mode_physical"
+          ]
         }
       },
       "cw:set_physical": {
         "remove": {
-          "component_groups": ["cw:mode_magical"]
+          "component_groups": [
+            "cw:mode_magical"
+          ]
         },
         "add": {
-          "component_groups": ["cw:mode_physical"]
+          "component_groups": [
+            "cw:mode_physical"
+          ]
         }
       },
       "cw:set_magical": {
         "remove": {
-          "component_groups": ["cw:mode_physical"]
+          "component_groups": [
+            "cw:mode_physical"
+          ]
         },
         "add": {
-          "component_groups": ["cw:mode_magical"]
+          "component_groups": [
+            "cw:mode_magical"
+          ]
         }
       }
     }

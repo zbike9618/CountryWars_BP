@@ -719,9 +719,6 @@
       "minecraft:experience_reward": {
         "on_death": "query.last_hit_by_player ? 800 : 0"
       },
-      "minecraft:loot": {
-        "table": "loot_tables/entity/events/winter/daruma_boss.json"
-      },
       "minecraft:behavior.hurt_by_target": {
         "priority": 1,
         "entity_types": [

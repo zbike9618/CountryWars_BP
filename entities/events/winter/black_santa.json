@@ -682,9 +682,6 @@
       "minecraft:experience_reward": {
         "on_death": "query.last_hit_by_player ? 320 : 0"
       },
-      "minecraft:loot": {
-        "table": "loot_tables/entity/events/winter/black_santa.json"
-      },
       "minecraft:behavior.float": {
         "priority": 0
       },

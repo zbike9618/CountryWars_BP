@@ -809,9 +809,6 @@
       "minecraft:experience_reward": {
         "on_death": "query.last_hit_by_player ? 220 : 0"
       },
-      "minecraft:loot": {
-        "table": "loot_tables/entity/events/winter/zodiac_sheep.json"
-      },
       "minecraft:behavior.float": {
         "priority": 0
       },
