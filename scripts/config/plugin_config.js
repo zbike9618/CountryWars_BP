@@ -15,6 +15,8 @@ export const turnedOnPlugins = {
             "atutti0830",
             "tememe003",
             "Yakiagedori",
+            "mikandakewakaru",
+            "YEDO2446",
         ],
         creativeWhiteList: [
             "Zbike9618JP",
@@ -22,6 +24,8 @@ export const turnedOnPlugins = {
             "atutti0830",
             "tememe003",
             "Yakiagedori",
+            "mikandakewakaru",
+            "YEDO2446",
         ]
     },
     "block_logger": {},

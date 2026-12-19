@@ -47,6 +47,17 @@ export class War {
     }
 
     /**
+     * 2つの国が戦争中か（どちらかの warcountry に相手がいれば戦争中とみなす）
+     * @param {Object} a
+     * @param {Object} b
+     * @returns {boolean}
+     */
+    static isAtWar(a, b) {
+        const has = (data, id) => (data.warcountry || []).some(w => String(w) === String(id));
+        return has(a, b.id) || has(b, a.id);
+    }
+
+    /**
      * 国王による戦争保護の解除フォーム
      * @param {server.Player} player
      * @param {Object} countryData
@@ -80,8 +91,11 @@ export class War {
         const res = await form.show(player);
         if (res.canceled || res.selection === 1) return;
 
-        countryData.buildtime = 0;
-        countryDatas.set(countryData.id, countryData);
+        // 画面を開いている間に変わった国庫などを戻さないよう、読み直して buildtime だけ変える
+        const freshData = countryDatas.get(countryData.id);
+        if (!freshData) return;
+        freshData.buildtime = 0;
+        countryDatas.set(freshData.id, freshData);
         player.sendMessage({ translate: "cw.scform.protection.cancel.success" });
     }
 
@@ -145,6 +159,13 @@ export class War {
      * @param {Object} enemyData 敵の国
      */
     static declareTo(mineData, enemyData) {
+        // 画面を開いた時点のデータを丸ごと保存しないよう、両国を読み直してから変える
+        mineData = countryDatas.get(mineData.id);
+        enemyData = countryDatas.get(enemyData.id);
+        if (!mineData || !enemyData) return false;
+        // すでに戦争中の相手には、もう一度宣戦しない
+        if (this.isAtWar(mineData, enemyData)) return false;
+
         // 保護期間のチェック
         if (this.isProtected(mineData) || this.isProtected(enemyData)) {
             return false;
@@ -203,6 +224,8 @@ export class War {
      * @param {string} type タイプ
      */
     static finish(winnerData, loserData, type) {
+        // もう終わっている戦争では何もしない（2回目の賠償を払わない）
+        if (!this.isAtWar(winnerData, loserData)) return;
         let number = 0;
         if (type == "killall") {//国は滅ぼさない
             const savePlayer = winnerData.wardeath || 0;
@@ -251,8 +274,8 @@ export class War {
 
         loserData.money -= number
         winnerData.money += number
-        winnerData.warcountry.splice(winnerData.warcountry.indexOf(loserData.id), 1)
-        loserData.warcountry.splice(loserData.warcountry.indexOf(winnerData.id), 1)
+        winnerData.warcountry = winnerData.warcountry.filter(id => String(id) !== String(loserData.id))
+        loserData.warcountry = loserData.warcountry.filter(id => String(id) !== String(winnerData.id))
 
         // 敗北時の強制保護期間を全プレイヤーのデータに設定する
         for (const playerId of loserData.players) {
@@ -310,6 +333,10 @@ export class War {
      * @param {number} moneyOffer 金額（正=提供、負=要求）
      */
     static proposePeace(proposerCountry, targetCountry, moneyOffer) {
+        // 画面を開いた時点のデータを丸ごと保存しないよう、読み直してから提案だけ書き込む
+        proposerCountry = countryDatas.get(proposerCountry.id);
+        targetCountry = countryDatas.get(targetCountry.id);
+        if (!proposerCountry || !targetCountry) return false;
         if (!proposerCountry.peaceProposals) {
             proposerCountry.peaceProposals = {};
         }
@@ -361,6 +388,14 @@ export class War {
      * @param {Object} otherCountry 相手国
      */
     static acceptPeace(acceptingCountry, otherCountry) {
+        // 画面に出ていた提案（呼び出し元が持っている、画面を開いた時点のデータ）
+        const shownOwn = acceptingCountry.peaceProposals?.[otherCountry.id];
+        const shown = shownOwn ?? otherCountry.peaceProposals?.[acceptingCountry.id];
+        // 画面を開いた時点のデータを丸ごと保存しないよう、両国を読み直す
+        acceptingCountry = countryDatas.get(acceptingCountry.id);
+        otherCountry = countryDatas.get(otherCountry.id);
+        if (!acceptingCountry || !otherCountry) return false;
+
         // 提案を探す
         let proposal = null;
         let proposerCountry = null;
@@ -370,14 +405,36 @@ export class War {
             proposal = acceptingCountry.peaceProposals[otherCountry.id];
             proposerCountry = acceptingCountry;
             targetCountry = otherCountry;
-            proposal.proposerAccepted = true;
         } else if (otherCountry.peaceProposals && otherCountry.peaceProposals[acceptingCountry.id]) {
             proposal = otherCountry.peaceProposals[acceptingCountry.id];
             proposerCountry = otherCountry;
             targetCountry = acceptingCountry;
-            proposal.targetAccepted = true;
         } else {
             return false; // 提案が存在しない
+        }
+
+        // 画面を開いている間に提案が出し直されていたら、見ていない内容は承認しない
+        if (!shown || (proposerCountry === acceptingCountry) !== Boolean(shownOwn) || shown.proposedMoney !== proposal.proposedMoney) {
+            for (const p of Util.GetCountryPlayer(acceptingCountry)) {
+                p.sendMessage("§c講和の提案が変わったため、承認できませんでした。もう一度内容を確認してください。");
+            }
+            return false;
+        }
+
+        // もう戦争が終わっていたら、提案を消して終わる
+        if (!this.isAtWar(proposerCountry, targetCountry)) {
+            delete proposerCountry.peaceProposals[targetCountry.id];
+            countryDatas.set(proposerCountry.id, proposerCountry);
+            for (const p of Util.GetCountryPlayer(acceptingCountry)) {
+                p.sendMessage("§cこの国との戦争はもう終わっているため、講和の提案を取り消しました。");
+            }
+            return false;
+        }
+
+        if (proposerCountry === acceptingCountry) {
+            proposal.proposerAccepted = true;
+        } else {
+            proposal.targetAccepted = true;
         }
 
         countryDatas.set(proposerCountry.id, proposerCountry);
@@ -407,6 +464,10 @@ export class War {
      * @param {Object} otherCountry 相手国
      */
     static rejectPeace(rejectingCountry, otherCountry) {
+        // 画面を開いた時点のデータを丸ごと保存しないよう、両国を読み直す
+        rejectingCountry = countryDatas.get(rejectingCountry.id);
+        otherCountry = countryDatas.get(otherCountry.id);
+        if (!rejectingCountry || !otherCountry) return false;
         let proposerCountry = null;
 
         if (rejectingCountry.peaceProposals && rejectingCountry.peaceProposals[otherCountry.id]) {
@@ -442,6 +503,11 @@ export class War {
      * @param {Object} proposal 提案内容
      */
     static finalizePeace(proposerCountry, targetCountry, proposal) {
+        // 国庫は今の残高で確かめ、外交関係と講和の金額だけを反映する（画面を開いた時点のデータは保存しない）
+        proposerCountry = countryDatas.get(proposerCountry.id);
+        targetCountry = countryDatas.get(targetCountry.id);
+        if (!proposerCountry || !targetCountry) return false;
+        if (!this.isAtWar(proposerCountry, targetCountry)) return false;
         const moneyAmount = proposal.proposedMoney;
         // お金の移動（正=提案者が支払う、負=提案者が受け取る）
         if (moneyAmount > 0) {
@@ -472,8 +538,8 @@ export class War {
         }
 
         // 戦争状態を解除
-        proposerCountry.warcountry.splice(proposerCountry.warcountry.indexOf(targetCountry.id), 1);
-        targetCountry.warcountry.splice(targetCountry.warcountry.indexOf(proposerCountry.id), 1);
+        proposerCountry.warcountry = proposerCountry.warcountry.filter(id => String(id) !== String(targetCountry.id));
+        targetCountry.warcountry = targetCountry.warcountry.filter(id => String(id) !== String(proposerCountry.id));
 
         // 講和提案を削除
         if (proposerCountry.peaceProposals) {
