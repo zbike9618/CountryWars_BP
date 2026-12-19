@@ -1,0 +1,53 @@
+{
+  "format_version": "1.21.10",
+  "minecraft:item": {
+    "description": {
+      "identifier": "cw:dear_horn_lance",
+      "menu_category": {
+        "group": "itemGroup.name.sword",
+        "category": "equipment"
+      }
+    },
+    "components": {
+      "minecraft:can_destroy_in_creative": false,
+      "minecraft:max_stack_size": 1,
+      "minecraft:hand_equipped": true,
+      "minecraft:icon": "dear_horn_lance",
+      "minecraft:damage": 9,
+      "minecraft:enchantable": {
+        "value": 16,
+        "slot": "sword"
+      },
+      "minecraft:durability": {
+        "max_durability": 2000
+      },
+      "minecraft:repairable": {
+        "repair_items": [
+          {
+            "items": [
+              "minecraft:blue_ice",
+              "minecraft:packed_ice",
+              "minecraft:diamond"
+            ],
+            "repair_amount": "query.max_durability * 0.25"
+          },
+          {
+            "items": [
+              "cw:dear_horn_lance"
+            ],
+            "repair_amount": "context.other->query.remaining_durability + 0.12 * context.other->query.max_durability"
+          }
+        ]
+      },
+      "minecraft:cooldown": {
+        "category": "cw:dear_horn_lance",
+        "duration": 0
+      },
+      "minecraft:tags": {
+        "tags": [
+          "minecraft:is_sword"
+        ]
+      }
+    }
+  }
+}

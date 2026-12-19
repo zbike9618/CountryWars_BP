@@ -12,9 +12,9 @@ import "./utils/chat"
 import "./utils/bank"
 import "./plugin_controller"
 import "./utils/chest_protection.js"
-import "./events/givecandy.js"
-import "./utils/web_command.js"
-
+import "./utils/dimension.js"
+import "./events/shogo/import.js"
+import "./events/dim/import.js"
 
 world.afterEvents.worldLoad.subscribe(() => {
     for (const player of world.getAllPlayers()) {

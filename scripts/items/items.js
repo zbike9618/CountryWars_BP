@@ -21,6 +21,18 @@ import "./events/halloween/phantom_boots.js";
 import "./events/halloween/black_scythe.js";
 import "./events/halloween/blood_axe.js";
 import "./events/halloween/cursed_sword.js";
+import "./events/winter/ice_bow.js";
+import "./events/winter/hatsuhinode_katana.js";
+import "./events/winter/kusanagi_sword.js";
+import "./events/winter/yata_mirror.js";
+import "./events/winter/yasakani_magatama.js";
+import "./events/winter/candy_cane_scythe.js";
+import "./events/winter/wool_armor.js";
+import "./events/winter/omamori.js";
+import "./events/winter/christ_cross.js";
+import "./events/winter/mochi_pickaxe.js";
+import "./events/winter/star_cookie_chakram.js";
+import "./events/winter/dear_horn_lance.js";
 import "./candy.js";
 import "./shogo_ticket.js";
 

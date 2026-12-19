@@ -1,0 +1,253 @@
+{
+  "format_version": "1.21.70",
+  "minecraft:entity": {
+    "description": {
+      "identifier": "cw:fugeki",
+      "is_spawnable": true,
+      "is_summonable": true,
+      "is_experimental": false,
+      "properties": {
+        "cw:form": {
+          "type": "int",
+          "range": [
+            0,
+            4
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "cw:anim": {
+          "type": "int",
+          "range": [
+            0,
+            8
+          ],
+          "default": 0,
+          "client_sync": true
+        },
+        "cw:awakened": {
+          "type": "bool",
+          "default": false,
+          "client_sync": true
+        }
+      }
+    },
+    "component_groups": {
+      "cw:mode_physical": {
+        "minecraft:movement": {
+          "value": 0.39
+        },
+        "minecraft:behavior.move_towards_target": {
+          "priority": 3,
+          "within_radius": 52,
+          "speed_multiplier": 1.36
+        },
+        "minecraft:behavior.look_at_target": {
+          "priority": 4,
+          "look_distance": 52
+        }
+      },
+      "cw:mode_magical": {
+        "minecraft:movement": {
+          "value": 0.33
+        },
+        "minecraft:behavior.look_at_target": {
+          "priority": 3,
+          "look_distance": 52
+        }
+      }
+    },
+    "components": {
+      "minecraft:type_family": {
+        "family": [
+          "winter",
+          "fugeki",
+          "raid_boss",
+          "winter_boss",
+          "boss",
+          "monster",
+          "mob"
+        ]
+      },
+      "minecraft:collision_box": {
+        "width": 0.8,
+        "height": 2.2
+      },
+      "minecraft:health": {
+        "value": 3600,
+        "max": 3600
+      },
+      "minecraft:fire_immune": {},
+      "minecraft:damage_sensor": {
+        "triggers": [
+          {
+            "cause": "fall",
+            "deals_damage": "no"
+          }
+        ]
+      },
+      "minecraft:movement": {
+        "value": 0.36
+      },
+      "minecraft:movement.basic": {},
+      "minecraft:navigation.walk": {
+        "can_path_over_water": true,
+        "can_break_doors": false
+      },
+      "minecraft:variable_max_auto_step": {
+        "base_value": 1.5625,
+        "controlled_value": 1.5625,
+        "jump_prevented_value": 0.5625
+      },
+      "minecraft:jump.static": {},
+      "minecraft:behavior.float": {
+        "priority": 0
+      },
+      "minecraft:behavior.hurt_by_target": {
+        "priority": 1,
+        "entity_types": [
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "!=",
+              "value": "fugeki"
+            },
+            "max_dist": 72
+          }
+        ]
+      },
+      "minecraft:behavior.nearest_attackable_target": {
+        "priority": 2,
+        "must_see": false,
+        "within_radius": 52,
+        "reselect_targets": true,
+        "entity_types": [
+          {
+            "filters": {
+              "any_of": [
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "dear"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "zodiac_sheep"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "cookie_man"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "daruma_boss"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "daruma_core"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "black_santa"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "pumpkinman"
+                },
+                {
+                  "test": "is_family",
+                  "subject": "other",
+                  "operator": "==",
+                  "value": "irongolem"
+                }
+              ]
+            },
+            "max_dist": 52
+          },
+          {
+            "filters": {
+              "test": "is_family",
+              "subject": "other",
+              "operator": "==",
+              "value": "player"
+            },
+            "max_dist": 48
+          }
+        ]
+      },
+      "minecraft:behavior.random_stroll": {
+        "priority": 7,
+        "speed_multiplier": 0.85
+      },
+      "minecraft:behavior.look_at_player": {
+        "priority": 8,
+        "look_distance": 28
+      },
+      "minecraft:behavior.random_look_around": {
+        "priority": 9
+      },
+      "minecraft:physics": {},
+      "minecraft:pushable": {
+        "is_pushable": false,
+        "is_pushable_by_piston": false
+      },
+      "minecraft:persistent": {},
+      "minecraft:conditional_bandwidth_optimization": {},
+      "minecraft:boss": {
+        "should_darken_sky": true,
+        "hud_range": 88,
+        "name": "巫覡"
+      },
+      "minecraft:knockback_resistance": {
+        "value": 1.0
+      }
+    },
+    "events": {
+      "minecraft:entity_spawned": {
+        "add": {
+          "component_groups": [
+            "cw:mode_physical"
+          ]
+        }
+      },
+      "cw:set_physical": {
+        "remove": {
+          "component_groups": [
+            "cw:mode_magical"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:mode_physical"
+          ]
+        }
+      },
+      "cw:set_magical": {
+        "remove": {
+          "component_groups": [
+            "cw:mode_physical"
+          ]
+        },
+        "add": {
+          "component_groups": [
+            "cw:mode_magical"
+          ]
+        }
+      }
+    }
+  }
+}

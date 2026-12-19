@@ -45,7 +45,7 @@ world.afterEvents.itemUse.subscribe((event) => {
   for (const effect of effects) {
     const maxAmplifier = MAX_AMPLIFIER[effect.typeId] ?? DEFAULT_MAX_AMPLIFIER;
     const amplifier = Math.min(effect.amplifier, maxAmplifier);
-
+    player.removeEffect(effect.typeId);
     player.addEffect(effect.typeId, 20000000, {
       amplifier: amplifier,
       showParticles: effect.isVisible,
