@@ -2,6 +2,7 @@ import { Util } from "../utils/util";
 import { world, system } from "@minecraft/server";
 import { Dypro } from "../utils/dypro";
 import { Stock } from "../utils/stock";
+import { Dimension } from "../utils/dimension";
 const playerDatas = new Dypro("player");
 const countryDatas = new Dypro("country");
 // ===== 管理者用金銭操作コマンド =====
@@ -64,5 +65,92 @@ system.afterEvents.scriptEventReceive.subscribe(ev => {
     if (ev.id == "cw:force_initial") {
         ev.sourceEntity?.clearDynamicProperties();
         ev.sourceEntity?.runCommand(`kick @s ${Data.kickMessages.initial || "初期化のため\nもう一度入りなおしてください"}`);
+    }
+    // ===== ディメンション移動 (/scriptevent cw:dim <id|leave|list> [x y z]) =====
+    if (ev.id == "cw:dim" || ev.id == "cw:dimension") {
+        const player = ev.sourceEntity;
+        if (!player || !player.isValid || player.typeId !== "minecraft:player") return;
+
+        const args = (ev.message || "").trim().split(/\s+/).filter(Boolean);
+        const target = args[0];
+
+        if (!target || target === "list") {
+            const customList = Dimension.getAll().map(d => `§b${d.id}§7 (${d.name})`).join("§f, ");
+            player.sendMessage(`§e[Dimension] 使い方: §f/scriptevent cw:dim <ID|leave> [x y z]`);
+            player.sendMessage(`§7バニラ: §foverworld, nether, the_end`);
+            player.sendMessage(`§7カスタム: ${customList || "§8(未登録)"}`);
+            return;
+        }
+
+        if (target === "leave" || target === "back" || target === "exit") {
+            const currentCustom = Dimension.getPlayerDimension(player);
+            if (currentCustom) {
+                currentCustom.leave(player);
+                player.sendMessage(`§a[Dimension] §f${currentCustom.name} から帰還しました。`);
+            } else {
+                const def = world.getDefaultSpawnLocation();
+                player.teleport({ x: def.x, y: Math.max(64, def.y), z: def.z }, {
+                    dimension: world.getDimension("minecraft:overworld")
+                });
+                player.sendMessage(`§a[Dimension] §fオーバーワールドへ帰還しました。`);
+            }
+            return;
+        }
+
+        let customLoc = null;
+        if (args.length >= 4) {
+            const x = Number(args[1]);
+            const y = Number(args[2]);
+            const z = Number(args[3]);
+            if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+                customLoc = { x, y, z };
+            }
+        }
+
+        // 1. Dimensionクラスで登録済みのカスタムディメンションを優先
+        const customDim = Dimension.get(target);
+        if (customDim) {
+            if (customDim.enter(player, customLoc)) {
+                player.sendMessage(`§a[Dimension] §b${customDim.name} §7(${customDim.id}) §fへ移動しました。`);
+            } else {
+                player.sendMessage(`§c[Dimension] ${customDim.id} への移動に失敗しました。`);
+            }
+            return;
+        }
+
+        // 2. バニラディメンション・その他ネイティブディメンション
+        const vanillaAliases = {
+            overworld: "minecraft:overworld",
+            nether: "minecraft:nether",
+            the_end: "minecraft:the_end",
+            end: "minecraft:the_end"
+        };
+        const dimId = vanillaAliases[target.toLowerCase()] ?? (target.includes(":") ? target : `minecraft:${target}`);
+
+        try {
+            const nativeDim = world.getDimension(dimId);
+            const currentCustom = Dimension.getPlayerDimension(player);
+            if (currentCustom) {
+                currentCustom.leave(player, {
+                    dimensionId: dimId,
+                    ...(customLoc ?? { x: 0, y: 80, z: 0 })
+                });
+                if (customLoc) {
+                    player.teleport(customLoc, { dimension: nativeDim });
+                }
+                player.sendMessage(`§a[Dimension] §b${dimId} §fへ移動しました。`);
+                return;
+            }
+
+            const dest = customLoc ?? (dimId === "minecraft:overworld"
+                ? { x: world.getDefaultSpawnLocation().x, y: Math.max(64, world.getDefaultSpawnLocation().y), z: world.getDefaultSpawnLocation().z }
+                : dimId === "minecraft:the_end"
+                    ? { x: 0, y: 65, z: 0 }
+                    : { x: 0, y: 70, z: 0 });
+            player.teleport(dest, { dimension: nativeDim });
+            player.sendMessage(`§a[Dimension] §b${dimId} §fへ移動しました。`);
+        } catch {
+            player.sendMessage(`§c[Dimension] "${target}" が見つかりません。/scriptevent cw:dim list で確認してください。`);
+        }
     }
 })

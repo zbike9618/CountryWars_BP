@@ -14,7 +14,7 @@ import "./plugin_controller"
 import "./utils/chest_protection.js"
 import "./utils/dimension.js"
 import "./events/shogo/import.js"
-
+import "./events/dim/import.js"
 
 world.afterEvents.worldLoad.subscribe(() => {
     for (const player of world.getAllPlayers()) {
