@@ -2,8 +2,11 @@
 import * as server from "@minecraft/server"
 const { world, system } = server;
 import { Ban } from "./ban"
+import { requestBanSync } from "./ban_sync.js";
+import { PlayerNameIndex } from "../../utils/playerNameIndex.js";
 import { permList } from "./perm"
 import { opWhiteList } from "./import";
+import { canUseOpMode, isOpModeOn, setOpMode } from "./system.js";
 import { CheckInventory } from "./chectInventory";
 system.beforeEvents.startup.subscribe(ev => {
     /**
@@ -25,6 +28,22 @@ system.beforeEvents.startup.subscribe(ev => {
     }
     ev.customCommandRegistry.registerEnum("cw:timeEnum", ["day", "hour", "minute", "second"])
     ev.customCommandRegistry.registerCommand(command, DoCommand);
+
+    // オフラインのプレイヤーも名前でBANできるコマンド
+    const banOfflineCommand = {
+        name: "cw:banoffline",
+        description: "プレイヤー名を指定してbanする（オフラインでも可）",
+        permissionLevel: server.CommandPermissionLevel.Admin,
+        mandatoryParameters: [
+            { name: "name", type: server.CustomCommandParamType.String }
+        ],
+        optionalParameters: [
+            { name: "reason", type: server.CustomCommandParamType.String },
+            { name: "cw:timeEnum", type: server.CustomCommandParamType.Enum },
+            { name: "time", type: server.CustomCommandParamType.Integer }
+        ],
+    }
+    ev.customCommandRegistry.registerCommand(banOfflineCommand, DoBanOffline);
 
     // unbanコマンド
     const unbanCommand = {
@@ -79,7 +98,7 @@ function CheckInventoryC(origin, target) {
     CheckInventory(origin.sourceEntity, player)
     return {
         status: server.CustomCommandStatus.Success,
-        message: { translate: "cw.admin.checkinventory.success", with: [player.name] },
+        message: `${player.name} のインベントリを表示します`,
     }
 }
 
@@ -118,6 +137,12 @@ function nopermission(origin) {
             message: "実行者はOPではありません",
         }
     }
+    if (!isOpModeOn(player)) {
+        return {
+            status: server.CustomCommandStatus.Failure,
+            message: "先に /cw:permission true でOP権限を有効にしてください",
+        }
+    }
     system.run(() => {
         permList(player)
     })
@@ -136,31 +161,70 @@ function DoCommand(origin, players, reason, timeEnum, time) {
         }
     }
 
-    // 引数の補完
-    const banReason = reason || "No reason provided";
-    const banTimeEnum = timeEnum || "day";
-    // 時間が未指定の場合: 単位指定があれば1、単位指定もなければ365(日)
-    const banTime = (time !== undefined) ? time : (timeEnum ? 1 : 365);
+    const options = banOptions(origin, reason, timeEnum, time);
+    if (typeof options === "string") {
+        return { status: server.CustomCommandStatus.Failure, message: options };
+    }
 
-    // BAN処理
+    // BAN処理（オンラインのプレイヤーは banById がキックする）
     system.run(() => {
-        Ban.setBan(players, banReason, banTimeEnum, banTime);
-
-        // ログイン中のプレイヤーをキック
         for (const targetPlayer of players) {
-            targetPlayer.runCommand(`kick "${targetPlayer.name}" BAN: ${banReason}`);
+            Ban.banById(targetPlayer.id, options);
         }
+        requestBanSync();
     })
 
     return {
         status: server.CustomCommandStatus.Success,
-        message: { translate: "cw.admin.ban.success", with: [`${players.length}`, banReason] },
+        message: `${players.length}人をBANしました（理由: ${options.reason}）`,
     }
+}
+
+function DoBanOffline(origin, name, reason, timeEnum, time) {
+    const options = banOptions(origin, reason, timeEnum, time);
+    if (typeof options === "string") {
+        return { status: server.CustomCommandStatus.Failure, message: options };
+    }
+    const target = PlayerNameIndex.resolve(name);
+    if (!target) {
+        return {
+            status: server.CustomCommandStatus.Failure,
+            message: `"${name}" という名前のプレイヤーは見つかりませんでした`,
+        }
+    }
+
+    system.run(() => {
+        Ban.banById(target.id, options);
+        requestBanSync();
+    });
+
+    return {
+        status: server.CustomCommandStatus.Success,
+        message: `${target.name} をBANしました（理由: ${options.reason}）`,
+    }
+}
+
+/**
+ * コマンド引数からBANのオプションを組み立てる。不正な場合はエラーメッセージを返す
+ * @returns {{ reason: string, timeEnum: string, time: number, bannedBy: string } | string}
+ */
+function banOptions(origin, reason, timeEnum, time) {
+    // 時間が未指定の場合: 単位指定があれば1、単位指定もなければ365(日)
+    const banTime = (time !== undefined) ? time : (timeEnum ? 1 : 365);
+    if (banTime <= 0) return "BAN期間は1以上を指定してください";
+    return {
+        reason: reason || "No reason provided",
+        timeEnum: timeEnum || "day",
+        time: banTime,
+        bannedBy: origin.sourceEntity?.typeId === "minecraft:player" ? origin.sourceEntity.name : "console"
+    };
 }
 
 function DoUnban(origin, name) {
     const list = Ban.getBanList();
-    const targets = list.filter(p => p.name === name);
+    // BAN後に改名した人も見つけられるよう、名前索引の解決結果も使う
+    const resolved = PlayerNameIndex.resolve(name);
+    const targets = list.filter(p => (p.name ?? "").toLowerCase() === name.toLowerCase() || p.id === resolved?.id);
 
     if (targets.length === 0) {
         return {
@@ -171,11 +235,12 @@ function DoUnban(origin, name) {
 
     system.run(() => {
         Ban.unBan(targets.map(t => t.id));
+        requestBanSync();
     });
 
     return {
         status: server.CustomCommandStatus.Success,
-        message: { translate: "cw.admin.unban.success", with: [name] },
+        message: `${name} のBANを解除しました`,
     }
 }
 
@@ -185,14 +250,14 @@ function DoBanList(origin) {
     if (list.length === 0) {
         return {
             status: server.CustomCommandStatus.Success,
-            message: { translate: "cw.admin.banlist.empty" }
+            message: "BANされているプレイヤーはいません"
         }
     }
 
     let message = "§e--- BANリスト ---§r\n";
     list.forEach(p => {
         const date = new Date(p.finishtime);
-        message += `§b${p.name}§r: ${p.reason} (解除: ${date.toLocaleString()})\n`;
+        message += `§b${p.name}§r: ${p.reason} (解除: ${date.toLocaleString()} / 残り ${Ban.formatDuration(p.finishtime - Date.now())})\n`;
     });
 
     return {
@@ -208,8 +273,9 @@ system.beforeEvents.startup.subscribe(ev => {
      */
     const command = {
         name: "cw:permission",
-        description: "OP権限（クリエイティブモード）の切り替え",
-        permissionLevel: server.CommandPermissionLevel.Admin,
+        description: "OP権限（コマンドとクリエイティブモード）の切り替え",
+        // OFF の間は OP も権限が一般（Any）に落ちるので、Any で登録して中で許可リストを確かめる
+        permissionLevel: server.CommandPermissionLevel.Any,
         mandatoryParameters: [
             { name: "cw:booleanEnum", type: server.CustomCommandParamType.Enum }
         ]
@@ -217,23 +283,6 @@ system.beforeEvents.startup.subscribe(ev => {
     ev.customCommandRegistry.registerEnum("cw:booleanEnum", ["true", "false"]);
     ev.customCommandRegistry.registerCommand(command, DoPermission);
 });
-
-/**
- * プレイヤーのクリエイティブ・サバイバル権限を切り替えます
- * @param {import("@minecraft/server").Player} player 
- * @param {boolean} isTrue 
- */
-function togglePermission(player, isTrue) {
-    if (isTrue) {
-        player.addTag("cw:creative_allowed");
-        player.setGameMode(server.GameMode.Creative);
-        world.sendMessage(`${player.name}がOP権限を使用中です`);
-    } else {
-        player.removeTag("cw:creative_allowed");
-        player.setGameMode(server.GameMode.Survival);
-        world.sendMessage(`${player.name}がOP権限の使用を終了しました`);
-    }
-}
 
 /**
  * 
@@ -249,10 +298,17 @@ function DoPermission(origin, value) {
         };
     }
 
+    if (!canUseOpMode(player)) {
+        return {
+            status: server.CustomCommandStatus.Failure,
+            message: "このコマンドを使う権限がありません",
+        };
+    }
+
     const isTrue = value === "true";
 
     system.run(() => {
-        togglePermission(player, isTrue);
+        if (player.isValid) setOpMode(player, isTrue);
     });
 
     return {
@@ -299,10 +355,11 @@ system.afterEvents.scriptEventReceive.subscribe(ev => {
         }
     }
 
-    if (!targetPlayer) return;
+    // 切り替えられるのは許可リストの人だけ（サーバーのコンソールから戻す道として残す）
+    if (!targetPlayer || !canUseOpMode(targetPlayer)) return;
 
     system.run(() => {
-        togglePermission(targetPlayer, isTrue);
+        if (targetPlayer.isValid) setOpMode(targetPlayer, isTrue);
     });
 });
 

@@ -9,6 +9,7 @@ import { ActionForm } from "../utils/form_class.js";
 const marketDatas = new Dypro("playermarket");
 const playerDatas = new Dypro("player");
 const countryDatas = new Dypro("country");
+const LISTING_GONE_MESSAGE = "§cこの出品は、もう売れたか、内容が変わっています。もう一度開き直してください。";
 system.beforeEvents.startup.subscribe(ev => {
     /**
      * setLivesコマンドを定義
@@ -76,9 +77,9 @@ async function showPlayerMarket(player) {
     const res = await form.show(player)
     if (res.canceled) return;
     if (res.selection === 0) {
-        const loc = await playerMarketSystem.show(player)
-        if (loc == "none") return;
-        buyForm(player, loc)
+        const sel = await playerMarketSystem.show(player)
+        if (sel == "none") return;
+        buyForm(player, sel)
     }
     if (res.selection === 1) {
         sellForm(player)
@@ -90,8 +91,12 @@ async function showPlayerMarket(player) {
         showHistoryForm(player)
     }
 }
-async function buyForm(player, { slot, page }) {
-    const data = marketDatas.get(`${page}`)[slot];
+/**
+ * @param {server.Player} player
+ * @param {{ ref: { page: number, slot: number, data: Object }, viewPage: number }} sel 一覧で選んだ出品と、戻るときのページ
+ */
+async function buyForm(player, { ref, viewPage }) {
+    const data = ref.data;
     const buyerData = playerDatas.get(player.id);
     const countryId = buyerData?.country;
 
@@ -133,9 +138,9 @@ async function buyForm(player, { slot, page }) {
         const res = await mform.show(player)
         if (res.canceled) return;
         if (res.selection == 0) {
-            const loc = await playerMarketSystem.show(player, page)
-            if (loc == "none") return;
-            buyForm(player, loc)
+            const sel = await playerMarketSystem.show(player, viewPage)
+            if (sel == "none") return;
+            buyForm(player, sel)
         }
         return;
     }
@@ -156,17 +161,35 @@ async function buyForm(player, { slot, page }) {
 
     const res = await form.show(player)
     if (res.canceled) {
-        const loc = await playerMarketSystem.show(player, page)
-        if (loc !== "none") buyForm(player, loc);
+        const sel = await playerMarketSystem.show(player, viewPage)
+        if (sel !== "none") buyForm(player, sel);
         return;
     }
 
     if (res.selection === 0) {
-        playerMarketSystem.buy(player, { slot, page })
+        playerMarketSystem.buy(player, ref)
     } else {
-        const loc = await playerMarketSystem.show(player, page)
-        if (loc !== "none") buyForm(player, loc);
+        const sel = await playerMarketSystem.show(player, viewPage)
+        if (sel !== "none") buyForm(player, sel);
     }
+}
+/**
+ * 出品するアイテムのボタンに付ける補足（同じ種類が複数あっても見分けられるように）
+ * @param {{ ref: server.ItemStack, amount: number, slot?: number }} group
+ */
+function groupLabel(group) {
+    const item = group.ref;
+    if (group.slot === undefined) return ` §8×${group.amount}`;
+    const notes = [];
+    if (item.nameTag) notes.push(`§f"${item.nameTag}"`);
+    try {
+        if ((item.getComponent("minecraft:enchantable")?.getEnchantments() || []).length > 0) notes.push("§dエンチャント");
+    } catch (e) { }
+    try {
+        const damage = item.getComponent("minecraft:durability")?.damage || 0;
+        if (damage > 0) notes.push(`§7耐久 -${damage}`);
+    } catch (e) { }
+    return notes.length > 0 ? ` ${notes.join(" ")}` : "";
 }
 /**
  * @param {server.Player} player 
@@ -174,39 +197,41 @@ async function buyForm(player, { slot, page }) {
 async function sellForm(player) {
     const aform = new ActionFormData()
     aform.title({ translate: "cw.playermarket.sell" })
-    const comp = player.getComponent("minecraft:inventory");
-    const inv = comp.container;
-    const size = inv.size;
-    const items = [];
-    for (let i = 0; i < size; i++) {
-        const item = inv.getItem(i)
-        if (!item) continue;
-        if (items.find(i => i.typeId === item.typeId)) continue;
-        items.push(item)
+    const inv = player.getComponent("minecraft:inventory").container;
+    const groups = playerMarketSystem.sellableGroups(inv);
+    let hasContainer = false;
+    for (let i = 0; i < inv.size; i++) {
+        const item = inv.getItem(i);
+        if (item && playerMarketSystem.holdsItems(item.typeId)) hasContainer = true;
     }
-    for (const item of items) {
-        aform.button({ translate: Util.langChangeItemName(item.typeId) }, itemIdToPath[item.typeId])
+    if (hasContainer) {
+        player.sendMessage("§7シュルカーボックスとバンドルは、中身を引き継げないため出品できません。");
+    }
+    if (groups.length === 0) {
+        player.sendMessage("§c出品できるアイテムを持っていません。");
+        return;
+    }
+    for (const group of groups) {
+        aform.button({
+            rawtext: [
+                { translate: Util.langChangeItemName(group.ref.typeId) },
+                { text: groupLabel(group) }
+            ]
+        }, itemIdToPath[group.ref.typeId])
     }
     const resItem = await aform.show(player)
     if (resItem.canceled) return;
-    const item = items[resItem.selection]
-    let amount = 0;
-    for (let i = 0; i < size; i++) {
-        const item = inv.getItem(i)
-        if (!item) continue;
-        if (item.typeId !== items[resItem.selection].typeId) continue;
-        amount += item.amount;
-    }
-    sellFormS(player, item, amount)
-
+    const group = groups[resItem.selection]
+    if (!group) return;
+    sellFormS(player, group)
 }
 /**
  * @param {server.Player} player 
- * @param {server.ItemStack} item 
- * @param {number} maxamount 
+ * @param {{ ref: server.ItemStack, amount: number, slot?: number, signature?: string }} group 出品するアイテム（sellableGroups の1つ）
  */
-async function sellFormS(player, item, maxamount) {
-    const AmountMax = item.maxAmount;
+async function sellFormS(player, group) {
+    const item = group.ref;
+    const maxamount = group.amount;
     const form = new ModalFormData()
     form.title({ translate: "cw.playermarket.sell" })
     form.textField({ translate: "cw.playermarket.sell.price" }, "Press Number")
@@ -224,7 +249,7 @@ async function sellFormS(player, item, maxamount) {
         const res = await mform.show(player)
         if (res.canceled) return;
         if (res.selection === 0) {
-            sellFormS(player, item, maxamount)
+            sellFormS(player, group)
         }
         return;
     }
@@ -240,66 +265,36 @@ async function sellFormS(player, item, maxamount) {
     }
     const durComp = item.getComponent("minecraft:durability");
     const durability = durComp ? durComp.damage : 0;
+    const itemData = { itemId: item.typeId, amount, enchants, lore: item.getLore().join("\n"), price, description: res.formValues[2], durability };
 
-    playerMarketSystem.sell(player, { itemId: item.typeId, amount, enchants, lore: item.getLore().join("\n"), price: Number(res.formValues[0]), description: res.formValues[2], durability })
-    const comp = player.getComponent("minecraft:inventory");
-    const inv = comp.container;
-    for (let i = 0; i < inv.size; i++) {
-        const newItem = inv.getItem(i)
-        if (!newItem) continue;
-        if (newItem.typeId !== item.typeId) continue;
-        inv.setItem(i, undefined)
+    // 画面を開いている間に持ち物が変わっていたら、出品しない
+    const inv = player.getComponent("minecraft:inventory").container;
+    if (!playerMarketSystem.takeForSale(inv, group, amount)) {
+        player.sendMessage("§c持ち物が変わったため、出品をやめました。もう一度選んでください。");
+        return;
     }
-
-    const amountC = maxamount - amount;
-    if (amountC == 0) return;
-    const count = Math.floor(amountC / AmountMax);
-    for (let i = 0; i < count; i++) {
-        const newItem = item.clone();
-        newItem.clearDynamicProperties()
-        newItem.amount = AmountMax;
-        if (inv.emptySlotsCount == 0) {
-            const ent = player.dimension.spawnItem(newItem, player.location)
-            ent.clearVelocity()
-        } else {
-            inv.addItem(newItem)
-        }
-    }
-    const remainder = amountC - (count * AmountMax);
-    if (remainder > 0) {
-        const newItem = item.clone();
-        newItem.clearDynamicProperties()
-        newItem.amount = remainder;
-        if (inv.emptySlotsCount == 0) {
-            const ent = player.dimension.spawnItem(newItem, player.location)
-            ent.clearVelocity()
-        } else {
-            inv.addItem(newItem)
-        }
-    }
-
+    playerMarketSystem.sell(player, itemData)
 }
 async function editForm(player) {
     const form = new ActionFormData()
     form.title({ translate: "cw.playermarket.edit" })
-    const datas = []
-    for (const page of marketDatas.idList) {
-        let slot = 0;
-        for (const data of marketDatas.get(`${page}`)) {
-
-            if (data.player == player.id) {
-                form.button({ translate: Util.langChangeItemName(data.itemId) }, itemIdToPath[data.itemId])
-                datas.push({ page, slot })
-            }
-            slot++
-        }
+    // 一覧と同じ並び順で、自分の出品だけを出す
+    const mine = playerMarketSystem.listAll().filter(l => l.data.player == player.id)
+    const datas = playerMarketSystem.sortListings(mine, playerMarketSystem.getSortMode(player))
+    for (const { data } of datas) {
+        form.button({ translate: Util.langChangeItemName(data.itemId) }, itemIdToPath[data.itemId])
     }
     const res = await form.show(player)
     if (res.canceled) return;
-    editForm2(player, { page: datas[res.selection].page, slot: datas[res.selection].slot })
+    const { page, slot, data } = datas[res.selection]
+    editForm2(player, { page, slot, data })
 }
-async function editForm2(player, { page, slot }) {
-    const marketData = marketDatas.get(`${page}`)[slot];
+/**
+ * @param {server.Player} player
+ * @param {{ page: number, slot: number, data: Object }} ref 編集する自分の出品
+ */
+async function editForm2(player, ref) {
+    const marketData = ref.data;
     const form = new ModalFormData()
     form.title({ translate: "cw.playermarket.sell" })
     form.toggle({ translate: "cw.playermarket.edit.toggle" })
@@ -311,15 +306,22 @@ async function editForm2(player, { page, slot }) {
         const comp = player.getComponent("minecraft:inventory");
         const inv = comp.container;
         const { itemId, lore, amount } = marketData
+        let tempStack;
         if (amount != 0) {
-            let tempStack;
             try {
                 tempStack = new server.ItemStack(itemId);
             } catch (e) {
                 player.sendMessage("§c警告: このアイテムは無効な識別子を持っているため、アイテムを返却できません。出品データのみを削除します。");
-                playerMarketSystem.delete({ slot, page })
+                playerMarketSystem.delete(ref)
                 return;
             }
+        }
+        // 返す前に出品を消す。画面を開いている間に売れていたら、何も返さない
+        if (!playerMarketSystem.delete(ref)) {
+            player.sendMessage(LISTING_GONE_MESSAGE);
+            return;
+        }
+        if (amount != 0) {
             const AmountMax = tempStack.maxAmount;
             const count = Math.floor(amount / AmountMax);
             for (let i = 0; i < count; i++) {
@@ -373,7 +375,6 @@ async function editForm2(player, { page, slot }) {
                 }
             }
         }
-        playerMarketSystem.delete({ slot, page })
         return;
     }
     const price = Number(res.formValues[1]);
@@ -386,13 +387,17 @@ async function editForm2(player, { page, slot }) {
         const res = await mform.show(player)
         if (res.canceled) return;
         if (res.selection === 0) {
-            editForm2(player, { page, slot })
+            editForm2(player, ref)
         }
         return
     }
-    marketData.price.push(Number(res.formValues[1]))
-    marketData.description = res.formValues[2]
-    playerMarketSystem.edit(marketData, { page, slot })
+    // ref.data は「開いたときの中身」として照合に使うので、書き換えずに写しを作る
+    const newData = JSON.parse(JSON.stringify(marketData))
+    newData.price.push(price)
+    newData.description = res.formValues[2]
+    if (!playerMarketSystem.edit(newData, ref)) {
+        player.sendMessage(LISTING_GONE_MESSAGE);
+    }
 }
 async function showHistoryForm(player) {
     const pmlogDatas = new Dypro("pmlog");

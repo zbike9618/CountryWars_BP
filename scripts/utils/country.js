@@ -14,6 +14,27 @@ import config from "../config/config.js";
 const countryDatas = new Dypro("country");
 const playerDatas = new Dypro("player");
 const chunkDatas = new Dypro("chunk");
+
+/**
+ * オンラインの国民に知らせる。国名やプレイヤー名を eval するコードに埋め込まないよう、
+ * sendDataForPlayers は使わず、メッセージのデータとして直接送る（オフラインの人には届かない。前と同じ）
+ */
+function notifyMembers(countryData, message) {
+    for (const p of Util.GetCountryPlayer(countryData)) {
+        try {
+            p.sendMessage(message);
+        } catch (e) {
+            console.warn(`[country] notify ${p.id}: ${e}`);
+        }
+    }
+}
+
+/** 国の名簿から外す。名簿にいない人を渡しても、ほかの人は消さない */
+function removeMember(countryData, playerId) {
+    const index = countryData.players.indexOf(playerId);
+    if (index !== -1) countryData.players.splice(index, 1);
+}
+
 export class Country {
 
     static async makeForm(player) {
@@ -116,62 +137,108 @@ export class Country {
 
     }
     static delete(countryData) {
+        // 渡されるのは画面を開いた時点などの古いデータのことがあるので、読み直してから消す
+        // （その後に入った人・抜けた人や、国庫の増減を反映する。もう消えていれば何もしない）
+        let current = countryDatas.get(countryData.id);
+        if (!current) return;
+        const deletedCountryId = current.id;
+        // 1つの処理が失敗しても、残りの処理は続ける（途中で止まると、国やチャンクが半端に残る）
+        const tryEach = (label, fn) => {
+            try {
+                fn();
+            } catch (e) {
+                console.warn(`[Country.delete] country ${deletedCountryId} ${label}: ${e}`);
+            }
+        };
         //戦争中なら戦争を終わらせる
-        if (countryData.warcountry.length > 0) {
+        if (current.warcountry && current.warcountry.length > 0) {
             // War.finish() removes the processed country from warcountry, so
             // iterate over a copy to avoid skipping every other war.
-            for (const warcountryId of [...countryData.warcountry]) {
-                const warcountryData = countryDatas.get(warcountryId);
-                if (!warcountryData) continue;
-                War.finish(warcountryData, countryData, "force");
+            for (const warcountryId of [...current.warcountry]) {
+                tryEach(`war ${warcountryId}`, () => {
+                    const warcountryData = countryDatas.get(warcountryId);
+                    if (!warcountryData) return;
+                    War.finish(warcountryData, countryDatas.get(deletedCountryId) || current, "force");
+                });
             }
+            // 戦争の終わりで国庫などが変わるので、読み直す
+            current = countryDatas.get(deletedCountryId) || current;
         }
-        const players = countryData.players;
+        const players = [...current.players];
+        //国庫の50%を国王に、残りの50%を国民に分配する（国庫は削除の直前に読み直した値。マイナスならマイナスを分ける）
+        const money = current.money;
+        const memberShare = players.length > 0 ? Math.floor(money * 0.5 / players.length) : 0;
         for (const playerId of players) {
-            const playerData = playerDatas.get(playerId);
-            playerData.country = undefined;
-            playerData.permission = "";
-            playerDatas.set(playerId, playerData);
+            tryEach(`player ${playerId}`, () => {
+                const playerData = playerDatas.get(playerId);
+                if (!playerData) return;
+                // すでに抜けて別の国に入った人の所属は変えない
+                if (String(playerData.country) === String(deletedCountryId)) {
+                    playerData.country = undefined;
+                    playerData.permission = "";
+                }
+                playerData.money += memberShare;
+                playerDatas.set(playerId, playerData);
+            });
         }
+        tryEach(`owner ${current.owner}`, () => {
+            const kingData = playerDatas.get(current.owner);
+            if (!kingData) return;
+            kingData.money += Math.floor(money * 0.5);
+            playerDatas.set(current.owner, kingData);
+        });
 
         //chunkも消す
         const chunkIds = chunkDatas.idList;
         for (const chunkId of chunkIds) {
-            const chunkData = chunkDatas.get(chunkId);
-            if (chunkData && chunkData.country === countryData.id) {
-                chunkDatas.delete(chunkId);
-            }
+            tryEach(`chunk ${chunkId}`, () => {
+                const chunkData = chunkDatas.get(chunkId);
+                if (chunkData && chunkData.country === deletedCountryId) {
+                    chunkDatas.delete(chunkId);
+                }
+            });
         }
-        //同盟関係も消す
-        const deletedCountryId = countryData.id;
+        //ほかの国の外交関係（同盟・友好・中立・敵対）と同盟申請からも消す
         for (const countryId of countryDatas.idList) {
-            const currentCountryData = countryDatas.get(countryId);
-            if (currentCountryData && currentCountryData.diplomacy && currentCountryData.diplomacy.ally && currentCountryData.diplomacy.ally.includes(deletedCountryId)) {
-                currentCountryData.diplomacy.ally.splice(currentCountryData.diplomacy.ally.indexOf(deletedCountryId), 1);
-                countryDatas.set(countryId, currentCountryData);
-            }
+            if (String(countryId) === String(deletedCountryId)) continue;
+            tryEach(`diplomacy of ${countryId}`, () => {
+                const otherCountryData = countryDatas.get(countryId);
+                if (!otherCountryData || !otherCountryData.diplomacy) return;
+                let changed = false;
+                for (const relation of ["ally", "friend", "neutral", "enemy", "requests"]) {
+                    const list = otherCountryData.diplomacy[relation];
+                    if (!Array.isArray(list)) continue;
+                    const kept = list.filter(id => String(id) !== String(deletedCountryId));
+                    if (kept.length !== list.length) {
+                        otherCountryData.diplomacy[relation] = kept;
+                        changed = true;
+                    }
+                }
+                if (changed) countryDatas.set(countryId, otherCountryData);
+            });
         }
-        //国庫の50%を国王に、残りの50%を国民に分配する
-        const kingData = playerDatas.get(countryData.owner);
-        kingData.money += Math.floor(countryData.money * 0.5);
-        playerDatas.set(countryData.owner, kingData);
-        for (const playerId of players) {
-            const playerData = playerDatas.get(playerId);
-            playerData.money += Math.floor(countryData.money * 0.5 / players.length);
-            playerDatas.set(playerId, playerData);
-        }
-        //株も消す
+        //株も消す。名簿にいないのにこの国に所属している人の所属も消す
         for (const playerId of playerDatas.idList) {
-            const pData = playerDatas.get(playerId);
-            if (pData.stock && pData.stock[countryData.id]) {
-                delete pData.stock[countryData.id];
-                playerDatas.set(playerId, pData);
-            }
+            tryEach(`stock of ${playerId}`, () => {
+                const pData = playerDatas.get(playerId);
+                if (!pData) return;
+                let changed = false;
+                if (pData.stock && pData.stock[deletedCountryId]) {
+                    delete pData.stock[deletedCountryId];
+                    changed = true;
+                }
+                if (String(pData.country) === String(deletedCountryId)) {
+                    pData.country = undefined;
+                    pData.permission = "";
+                    changed = true;
+                }
+                if (changed) playerDatas.set(playerId, pData);
+            });
         }
-        countryDatas.delete(countryData.id);
-        Util.updateAllNameTags();
+        countryDatas.delete(deletedCountryId);
+        tryEach("name tags", () => Util.updateAllNameTags());
         // tellrawを使うことでWebSocketがイベントとして検知できるようになります
-        const countryName_3 = countryData.name;
+        const countryName_3 = current.name;
         world.getDimension("overworld").runCommand(`tellraw @a {"rawtext":[{"translate":"cw.scform.deleteMessage","with":["${countryName_3}"]}]}`);
         DiscordRelay.sendTranslate("cw.scform.deleteMessage", [countryName_3]);
     }
@@ -181,15 +248,19 @@ export class Country {
             player.sendMessage({ translate: "cw.mcform.alreadyCountry" })
             return false;
         }
-        playerData.country = countryData.id;
-        playerDatas.set(player.id, playerData);
-        countryData.players.push(player.id);
-        countryDatas.set(countryData.id, countryData);
-        Util.updateNameTag(player);
-        for (const p of Util.GetCountryPlayer(countryData)) {
-            const data = `world.getEntity(${p.id}).sendMessage({ translate: "cw.mcform.joinMessage", with: [${countryData.name}] })`
-            sendDataForPlayers(data, player.id)
+        // 渡された国のデータは古いことがあるので、保存の直前に読み直して名簿に足す
+        const currentCountryData = countryData ? countryDatas.get(countryData.id) : undefined;
+        if (!currentCountryData) {
+            player.sendMessage({ translate: "cw.error.country_not_found" })
+            return false;
         }
+        playerData.country = currentCountryData.id;
+        playerData.permission = ""; // 前の国の役職を持ち込まない
+        playerDatas.set(player.id, playerData);
+        if (!currentCountryData.players.includes(player.id)) currentCountryData.players.push(player.id);
+        countryDatas.set(currentCountryData.id, currentCountryData);
+        Util.updateNameTag(player);
+        notifyMembers(currentCountryData, { rawtext: [{ text: "§a" }, { text: player.name }, { text: " が " }, { text: currentCountryData.name }, { text: " に参加しました" }] })
         return true;
     }
     static exit(player, countryData) {
@@ -198,15 +269,17 @@ export class Country {
             player.sendMessage({ translate: "cw.form.unjoincountry" })
             return false;
         }
+        // 確認の画面を開いている間に国のデータが変わっていることがあるので、読み直す
+        const currentCountryData = countryDatas.get(playerData.country);
         playerData.country = undefined;
+        playerData.permission = "";
         playerDatas.set(player.id, playerData);
-        countryData.players.splice(countryData.players.indexOf(player.id), 1);
-        countryDatas.set(countryData.id, countryData);
+        player.removeTag("cw:duringwar");
         Util.updateNameTag(player);
-        for (const p of Util.GetCountryPlayer(countryData)) {
-            const data = `world.getEntity(${p.id}).sendMessage({ translate: "cw.mcform.exitMessage", with: [${countryData.name}] })`
-            sendDataForPlayers(data, player.id)
-        }
+        if (!currentCountryData) return true;
+        removeMember(currentCountryData, player.id);
+        countryDatas.set(currentCountryData.id, currentCountryData);
+        notifyMembers(currentCountryData, { rawtext: [{ text: "§e" }, { text: player.name }, { text: " が " }, { text: currentCountryData.name }, { text: " から脱退しました" }] })
         return true;
     }
     static async setting(player, countryData) {
@@ -275,6 +348,11 @@ export class Country {
                 deleteCheckForm.button2({ translate: "cw.form.no" })
                 const delRes = await deleteCheckForm.show(player)
                 if (delRes.canceled || delRes.selection == 1) return;
+                // 画面を開いている間に国王を譲っていたら消さない
+                if (countryDatas.get(countryData.id)?.owner !== player.id) {
+                    player.sendMessage("§c国の状態が変わったため、処理できませんでした。もう一度やり直してください。")
+                    return;
+                }
                 this.delete(countryData)
             });
         } else {
@@ -318,7 +396,7 @@ export class Country {
                 if (confirmRes.canceled || confirmRes.selection === 1) return;
 
                 delete countryData.home;
-                countryDatas.set(countryData.id, countryData)
+                saveHeldCountry(countryData)
                 player.sendMessage("§c国ホームを削除しました。")
             }
         } else {
@@ -341,10 +419,35 @@ export class Country {
             z: Math.floor(player.location.z),
             dimension: player.dimension.id
         }
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
         player.sendMessage("§a国のホーム地点を現在地に設定しました！")
     }
 }
+/** /sc の画面で変えられる国の項目（saveHeldCountry で保存するもの） */
+const HELD_COUNTRY_KEYS = ["name", "description", "home", "permissions", "tax", "diplomacy", "diplomacyPermissions"];
+/**
+ * 画面を開いた時点の国のデータ（countryData）を保存する。
+ * 画面を開いている間に、ほかの人が参加・脱退したり、国王が替わったり、国が解散したりすることがある。
+ * そのまま保存すると名簿（players）や国王（owner）が画面を開いた時点に戻り、参加した人が名簿から消える
+ * （本人の所属は残るので、名札では国の人なのに、メンバー一覧や戦争では国の人として扱われなくなる）。
+ * 国庫（money）やチャンク数・戦争なども、ほかの処理が変えていることがある。
+ * そのため、保存の直前に読み直した国のデータに、この画面で変えられる項目（HELD_COUNTRY_KEYS）だけを反映して保存する。
+ * 解散した国は保存しない（国を生き返らせない）。
+ * @returns {boolean} 保存したら true
+ */
+function saveHeldCountry(countryData) {
+    const current = countryDatas.get(countryData.id);
+    if (!current) return false;
+    for (const key of HELD_COUNTRY_KEYS) {
+        if (key in countryData) current[key] = countryData[key];
+        else delete current[key];
+    }
+    countryDatas.set(current.id, current);
+    // 開いている画面の続きで古い値を見せないよう、手元のデータも新しい値に合わせる
+    Object.assign(countryData, current);
+    return true;
+}
+
 class Information {
     static async information(player, countryData) {
         const form = new ActionFormData()
@@ -413,7 +516,7 @@ class Information {
             countryData.name = nameCheck.name
         }
         countryData.description = res.formValues[1]
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
     }
 }
 class Permission {
@@ -480,7 +583,7 @@ class Permission {
         })
 
         countryData.permissions[permissionName] = permissionValues
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
     }
     static async permissionEdit(player, countryData) {
         const aform = new ActionFormData()
@@ -539,7 +642,7 @@ class Permission {
 
             countryData.permissions[newPermissionName] = permissionValues
         }
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
     }
     static setPermission(playerId, permissionName) {
         const playerData = playerDatas.get(playerId)
@@ -596,10 +699,16 @@ class Member {
         const playerId = players[res.formValues[0]].id
         const playerData = new ShortPlayerData(playerId)
         const countries = playerData.get("invitecountry") || []
-        countries.push(countryData.id)
-        playerData.set("invitecountry", countries)
-        player.sendMessage({ translate: "cw.scform.member.sendinvite", with: [world.getEntity(playerId).name] })
-        world.getEntity(playerId).sendMessage({ translate: "cw.scform.member.invited", with: [countryData.name] })
+        // 同じ国からの招待は重ねない
+        if (!countries.some(id => String(id) === String(countryData.id))) {
+            countries.push(countryData.id)
+            playerData.set("invitecountry", countries)
+        }
+        // 画面を開いている間に相手が抜けていることがある
+        const target = world.getEntity(playerId)
+        const targetName = target?.name ?? playerDatas.get(playerId)?.name ?? "Unknown"
+        player.sendMessage({ translate: "cw.scform.member.sendinvite", with: [targetName] })
+        target?.sendMessage({ translate: "cw.scform.member.invited", with: [countryData.name] })
     }
     static async kick(player, countryData) {
 
@@ -623,14 +732,23 @@ class Member {
         const res = await form.show(player)
         if (res.canceled) return;
         const playerId = players[res.formValues[0]]
+        // 画面を開いている間に国のデータが変わっていることがあるので、読み直す
+        const currentCountryData = countryDatas.get(countryData.id)
+        if (!currentCountryData) return;
         const playerData = playerDatas.get(playerId)
-        playerData.country = undefined
-        playerData.permission = ""
-        playerDatas.set(playerId, playerData)
-        countryData.players.splice(countryData.players.indexOf(playerId), 1)
-        countryDatas.set(countryData.id, countryData)
+        // すでに抜けて別の国に入った人の所属は変えない
+        if (String(playerData.country) === String(countryData.id)) {
+            playerData.country = undefined
+            playerData.permission = ""
+            playerDatas.set(playerId, playerData)
+        }
+        removeMember(currentCountryData, playerId)
+        countryDatas.set(currentCountryData.id, currentCountryData)
         const kickedPlayer = world.getEntity(playerId);
-        if (kickedPlayer) Util.updateNameTag(kickedPlayer);
+        if (kickedPlayer) {
+            kickedPlayer.removeTag("cw:duringwar");
+            Util.updateNameTag(kickedPlayer);
+        }
         player.sendMessage({ translate: "cw.scform.member.kick.success", with: [playerDatas.get(playerId).name] })
         const data = `world.getEntity('${playerId}').sendMessage({ translate: "cw.scform.member.kicked", with: ["${countryData.name}"] })`
         sendDataForPlayers(data, playerId)
@@ -667,17 +785,26 @@ class Member {
         if (confirmRes.canceled || confirmRes.selection === 1) return;
 
         // 譲位処理
-        const oldOwnerData = playerDatas.get(player.id);
+        // 画面を開いている間に国のデータが変わっていることがあるので、読み直してから確かめる
+        // （古いデータのまま保存すると、その間に参加した人が名簿から消える）
+        const currentCountryData = countryDatas.get(countryData.id);
         const newOwnerData = playerDatas.get(newOwnerId);
+        if (!currentCountryData || currentCountryData.owner !== player.id
+            || !currentCountryData.players.includes(newOwnerId)
+            || !newOwnerData || String(newOwnerData.country) !== String(currentCountryData.id)) {
+            player.sendMessage({ rawtext: [{ text: "§c国の状態が変わったため、国王を譲れませんでした。もう一度やり直してください。" }] });
+            return;
+        }
+        const oldOwnerData = playerDatas.get(player.id);
 
         oldOwnerData.permission = ""; // 旧国王は権限なしに
         newOwnerData.permission = "国王"; // 新国王に国王権限
 
-        countryData.owner = newOwnerId;
+        currentCountryData.owner = newOwnerId;
 
         playerDatas.set(player.id, oldOwnerData);
         playerDatas.set(newOwnerId, newOwnerData);
-        countryDatas.set(countryData.id, countryData);
+        countryDatas.set(currentCountryData.id, currentCountryData);
 
         player.sendMessage({ translate: "cw.scform.member.transfer.success", with: [newOwnerName] });
         world.sendMessage({ translate: "cw.scform.member.transfer.announced", with: [countryData.name, newOwnerName] });
@@ -715,11 +842,19 @@ class Money {
 
         const isEnough = await this.enoughmoney(player, money, "deposit")
         if (isEnough === true) {
+            // 画面を開いている間に所持金や国庫が変わっていることがあるので、読み直してから増減だけを反映する
+            const current = this.currentCountry(player, countryData, "money_deposit")
+            if (!current) return;
             const playerData = playerDatas.get(player.id)
+            if (playerData.money < money) {
+                player.sendMessage({ translate: "cw.scform.money.deposit.noenough" })
+                return;
+            }
             playerData.money -= money
             playerDatas.set(player.id, playerData)
-            countryData.money += money
-            countryDatas.set(countryData.id, countryData)
+            current.money += money
+            countryDatas.set(current.id, current)
+            countryData.money = current.money
             player.sendMessage({ translate: "cw.scform.money.deposit.success", with: [`${money}`] })
         }
         else if (isEnough === "retry") {
@@ -738,16 +873,37 @@ class Money {
 
         const isEnough = await this.enoughmoney(player, money, "withdraw")
         if (isEnough === true) {
+            // 画面を開いている間に所持金や国庫が変わっていることがあるので、読み直してから増減だけを反映する
+            const current = this.currentCountry(player, countryData, "money_withdraw")
+            if (!current) return;
+            if (current.money < money) {
+                player.sendMessage({ translate: "cw.scform.money.withdraw.countrynomoney" })
+                return;
+            }
+            current.money -= money
+            countryDatas.set(current.id, current)
+            countryData.money = current.money
             const playerData = playerDatas.get(player.id)
             playerData.money += money
             playerDatas.set(player.id, playerData)
-            countryData.money -= money
-            countryDatas.set(countryData.id, countryData)
             player.sendMessage({ translate: "cw.scform.money.withdraw.success", with: [`${money}`] })
         }
         else if (isEnough === "retry") {
             this.withdraw(player, countryData)
         }
+    }
+    /**
+     * 入金・出金を確定する直前に、国のデータを読み直す。
+     * 国が無くなった・国を抜けた・権限が無くなったときは、知らせて undefined を返す
+     */
+    static currentCountry(player, countryData, permissionName) {
+        const current = countryDatas.get(countryData.id)
+        const playerData = playerDatas.get(player.id)
+        if (!current || !playerData || String(playerData.country) !== String(current.id) || !hasPermission(player, permissionName)) {
+            player.sendMessage("§c国の状態が変わったため、処理できませんでした。もう一度やり直してください。")
+            return undefined;
+        }
+        return current;
     }
     static async enoughmoney(player, need, type) {
         let current = 0;
@@ -760,7 +916,7 @@ class Money {
             body = "cw.scform.money.deposit.noenough"; // Added check for country money
         }
         else if (type == "withdraw") {
-            current = countryDatas.get(playerDatas.get(player.id).country).money;
+            current = countryDatas.get(playerDatas.get(player.id)?.country)?.money ?? 0;
             title = "cw.scform.money.withdraw";
             body = "cw.scform.money.withdraw.countrynomoney"; // Added check for country money
         }
@@ -794,7 +950,7 @@ class Tax {
         countryData.tax.income = res.formValues[1]
         countryData.tax.country = res.formValues[2]
         countryData.tax.customs = res.formValues[3]
-        countryDatas.set(countryData.id, countryData)
+        saveHeldCountry(countryData)
         player.sendMessage({ translate: "cw.scform.tax.success", with: [`${countryData.tax.consumption}`] })
     }
 }
@@ -1057,7 +1213,7 @@ class Diplomacy {
             countryData.diplomacy.neutral.push(targetId);
         }
 
-        countryDatas.set(countryData.id, countryData);
+        saveHeldCountry(countryData);
         player.sendMessage({ translate: "cw.scform.diplomacy.relation_updated", with: [targetCountry.name, this.relationJP[newRelation]] });
     }
 
@@ -1091,7 +1247,7 @@ class Diplomacy {
         if (!targetCountry) {
             // 国がない場合、申請リストから削除
             requests.splice(res.selection, 1);
-            countryDatas.set(countryData.id, countryData);
+            saveHeldCountry(countryData);
             return;
         }
 
@@ -1143,7 +1299,7 @@ class Diplomacy {
             sendDataForPlayers(msg, requesterCountry.owner);
         }
 
-        countryDatas.set(countryData.id, countryData);
+        saveHeldCountry(countryData);
     }
 
     /**
@@ -1192,8 +1348,86 @@ class Diplomacy {
         });
 
         countryData.diplomacyPermissions[relation] = newPerms;
-        countryDatas.set(countryData.id, countryData);
+        saveHeldCountry(countryData);
 
         player.sendMessage({ translate: "cw.scform.diplomacy.perm_updated", with: [relation.toUpperCase()] });
     }
 }
+
+const MEMBERSHIP_REPAIR_KEY = "cw:membershipRepair1";
+
+/**
+ * 本人の所属（player.country）と国の名簿（country.players）のずれを直す。
+ * - 所属先の国が無い → 所属と役職を消す
+ * - 所属しているのに名簿にいない → 国王なら名簿に戻す。国王以外は所属と役職を消す（未所属にする）
+ * - 未所属なのに役職が残っている → 役職を消す
+ * - 名簿にいるのに所属が違う → 名簿から外す
+ */
+function repairMembership() {
+    const log = message => console.warn(`[membership repair] ${message}`);
+    const countries = new Map();
+    for (const countryId of countryDatas.idList) {
+        const countryData = countryDatas.get(countryId);
+        if (countryData) countries.set(countryId, countryData);
+    }
+
+    const players = new Map();
+    const changedCountries = new Set();
+    let changedPlayerCount = 0;
+    for (const playerId of playerDatas.idList) {
+        const playerData = playerDatas.get(playerId);
+        if (!playerData) continue;
+        players.set(playerId, playerData);
+        const label = `${playerData.name}(${playerId})`;
+        const countryData = countries.get(String(playerData.country));
+        if (countryData) {
+            if (!countryData.players.includes(playerId)) {
+                if (String(countryData.owner) === String(playerId)) {
+                    log(`${label}: 国 ${playerData.country} の国王なので名簿に戻す`);
+                    countryData.players.push(playerId);
+                    changedCountries.add(countryData);
+                } else {
+                    log(`${label}: 国 ${playerData.country} の名簿にいないので、所属と役職 ${playerData.permission} を消す`);
+                    playerData.country = undefined;
+                    playerData.permission = "";
+                    playerDatas.set(playerId, playerData);
+                    changedPlayerCount++;
+                    const online = world.getEntity(playerId);
+                    if (online) {
+                        online.removeTag("cw:duringwar");
+                        Util.updateNameTag(online);
+                    }
+                }
+            }
+        } else if (playerData.country || playerData.permission) {
+            log(`${label}: 所属 ${playerData.country} と役職 ${playerData.permission} を消す`);
+            playerData.country = undefined;
+            playerData.permission = "";
+            playerDatas.set(playerId, playerData);
+            changedPlayerCount++;
+        }
+    }
+
+    for (const countryData of countries.values()) {
+        const members = countryData.players.filter(playerId => {
+            const playerData = players.get(playerId);
+            return !playerData || String(playerData.country) === String(countryData.id);
+        });
+        if (members.length !== countryData.players.length) {
+            log(`国 ${countryData.id}: 所属が違う人を名簿から外す ${countryData.players.filter(id => !members.includes(id)).join(",")}`);
+            countryData.players = members;
+            changedCountries.add(countryData);
+        }
+    }
+
+    for (const countryData of changedCountries) {
+        countryDatas.set(countryData.id, countryData);
+    }
+    log(`完了: プレイヤー ${changedPlayerCount}人、国 ${changedCountries.size}か国を直した`);
+}
+
+world.afterEvents.worldLoad.subscribe(() => {
+    if (world.getDynamicProperty(MEMBERSHIP_REPAIR_KEY)) return;
+    repairMembership();
+    world.setDynamicProperty(MEMBERSHIP_REPAIR_KEY, true);
+});

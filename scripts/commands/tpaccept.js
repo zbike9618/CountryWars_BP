@@ -178,19 +178,44 @@ async function tpaRecieve(player) {
     if (respone.canceled) return;
 
     if (respone.selection == 0) {
-        const targetEntity = world.getEntity(playerId)
-        if (isRequest) {
-            // 自分が相手のところにTPする
-            player.teleport(targetEntity.location, { dimension: targetEntity.dimension })
-            const newArray = tpaRequestArray.filter((_, i) => i !== (res.selection - tpaArray.length))
-            playerData.set("tpaRequest", newArray)
-        } else {
-            // 相手が自分のところにTPする
-            targetEntity.teleport(player.location, { dimension: player.dimension })
-            const newArray = tpaArray.filter((_, i) => i !== res.selection)
-            playerData.set("tpa", newArray)
-        }
+        acceptTpa(player, playerId, isRequest ? "tpaRequest" : "tpa")
     }
+}
+/**
+ * 届いたテレポート申請・要請を承認する（/tpa の受信リストと /mb の両方から呼ぶ）
+ * - tpa（申請）: 送った人が、承認した人（player）のところにTPする
+ * - tpaRequest（要請）: 承認した人（player）が、送った人のところにTPする
+ * @param {import("@minecraft/server").Player} player 承認した人
+ * @param {string} senderId 送った人の id
+ * @param {"tpa" | "tpaRequest"} type
+ * @returns {boolean} false のときは飛ばさず、リストにも残してある（戦闘中など）
+ */
+export function acceptTpa(player, senderId, type) {
+    if (!player?.isValid) return false;
+    const sender = world.getEntity(senderId)
+    if (!sender || !sender.isValid) {
+        removeTpa(player.id, type, senderId)
+        player.sendMessage("§cプレイヤーが見つかりませんでした。§r")
+        return true;
+    }
+    const mover = type == "tpaRequest" ? player : sender
+    const destination = type == "tpaRequest" ? sender : player
+    const combatRem = Util.isCombatCooling(mover)
+    if (combatRem > 0) {
+        mover.sendMessage(`§cダメージを受けてから5秒間はtpaを使用できません (残り${combatRem}秒)§r`)
+        destination.sendMessage(`§c${mover.name}はダメージを受けた直後のため、テレポートできませんでした (残り${combatRem}秒)§r`)
+        return false;
+    }
+    mover.teleport(destination.location, { dimension: destination.dimension })
+    removeTpa(player.id, type, senderId)
+    return true;
+}
+// 保存の直前に読み直して、値で消す（画面を開いている間に届いたものを消さないため）
+function removeTpa(playerId, type, senderId) {
+    const playerData = new ShortPlayerData(playerId)
+    const list = playerData.get(type) || []
+    if (!list.includes(senderId)) return;
+    playerData.set(type, list.filter(id => id !== senderId))
 }
 /**
  * 
@@ -229,7 +254,12 @@ async function tpaRequest(player) {
     const respone = await mform.show(player)
     if (respone.canceled) return;
     if (respone.selection == 0) {
-        tpaSend(player, world.getEntity(playerId), "request")
+        const targetEntity = world.getEntity(playerId)
+        if (!targetEntity?.isValid) {
+            player.sendMessage("§cプレイヤーが見つかりませんでした。§r")
+            return;
+        }
+        tpaSend(player, targetEntity, "request")
     }
 }
 
@@ -266,7 +296,12 @@ async function tpaSendForm(player) {
     const respone = await mform.show(player)
     if (respone.canceled) return;
     if (respone.selection == 0) {
-        tpaSend(player, world.getEntity(playerId), "accept")
+        const targetEntity = world.getEntity(playerId)
+        if (!targetEntity?.isValid) {
+            player.sendMessage("§cプレイヤーが見つかりませんでした。§r")
+            return;
+        }
+        tpaSend(player, targetEntity, "accept")
     }
 }
 function tpaSend(player, target, type) {
