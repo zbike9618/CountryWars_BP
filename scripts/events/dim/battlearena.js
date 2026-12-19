@@ -6,6 +6,6 @@ export const iceRealm = Dimension.create("cw:battle_arena", {
     name: "闘技場",
     spawn: { x: 0, y: 65, z: 0 },
     platformBlock: "minecraft:stone",
-    rules: { pvp: false, allowBreak: false, allowPlace: false }
+    rules: { pvp: true, allowBreak: false, allowPlace: false }
 });
 

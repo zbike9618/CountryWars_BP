@@ -2,7 +2,7 @@ import { world, system, EntityDamageCause, GameMode } from "@minecraft/server";
 import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 
 const BOSS_ID = "cw:black_santa";
-const DIMENSIONS = ["overworld", "nether", "the_end"];
+const DIMENSIONS = ["overworld", "nether", "the_end", "cw:battle_arena"];
 
 // --- ボス・ブラックサンタ火力パラメータ ---
 // ワザ1：呪いの風呂敷・吸引袋詰め処刑（吸い込まれると特大ダメージ！）

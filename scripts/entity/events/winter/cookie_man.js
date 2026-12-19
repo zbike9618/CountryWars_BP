@@ -3,7 +3,7 @@ import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 
 const BOSS_ID = "cw:cookie_man";
 const MINI_COOKIE_ID = "cw:mini_cookie";
-const DIMENSIONS = ["overworld", "nether", "the_end"];
+const DIMENSIONS = ["overworld", "nether", "the_end", "cw:battle_arena"];
 
 // --- ボスクッキーマン火力設定（ディアより一回り控えめな威力・多彩でトリッキーな8ワザ構成） ---
 const SHURIKEN_DAMAGE_P1 = 14;

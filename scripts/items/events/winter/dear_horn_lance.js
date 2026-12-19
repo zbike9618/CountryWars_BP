@@ -553,7 +553,7 @@ world.afterEvents.playerLeave.subscribe((ev) => {
 });
 
 world.afterEvents.worldLoad.subscribe(() => {
-    for (const dimId of ["overworld", "nether", "the_end"]) {
+    for (const dimId of ["overworld", "nether", "the_end", "cw:battle_arena"]) {
         try {
             const dim = world.getDimension(dimId);
             for (const e of dim.getEntities({ type: "cw:projectile", tags: [PROJ_CLEANUP_TAG] })) {
