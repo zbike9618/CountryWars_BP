@@ -1,4 +1,4 @@
-import { world } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 
 const COOLDOWN_MS = 30 * 60 * 1000;
 const cooldowns = new Map();
@@ -45,7 +45,7 @@ world.afterEvents.itemUse.subscribe((event) => {
   for (const effect of effects) {
     const maxAmplifier = MAX_AMPLIFIER[effect.typeId] ?? DEFAULT_MAX_AMPLIFIER;
     const amplifier = Math.min(effect.amplifier, maxAmplifier);
-    player.removeEffect(effect.typeId);
+
     player.addEffect(effect.typeId, 20000000, {
       amplifier: amplifier,
       showParticles: effect.isVisible,
@@ -61,4 +61,30 @@ world.afterEvents.itemUse.subscribe((event) => {
     volume: 1.0,
     pitch: 1.0,
   });
+});
+
+// 2026-12-19 の不具合で消えたバフの補填。12:07 のバックアップにあった効果 [種類, amplifier] を1人1回だけ付け直す
+const COMPENSATION_KEY = "cw:endSwordComp20261219";
+const COMPENSATION = {
+  "-188978560986": [["speed", 3], ["haste", 1], ["strength", 1], ["regeneration", 1], ["resistance", 3],
+    ["fire_resistance", 0], ["invisibility", 0], ["conduit_power", 0], ["hunger", 100]],
+  "-188978560543": [["speed", 1], ["haste", 1], ["strength", 1], ["jump_boost", 1], ["regeneration", 1], ["resistance", 3],
+    ["fire_resistance", 0], ["water_breathing", 0], ["invisibility", 0], ["conduit_power", 0], ["hunger", 100]],
+};
+
+function compensate(player) {
+  const effects = COMPENSATION[player.id];
+  if (!effects || player.getDynamicProperty(COMPENSATION_KEY)) return;
+  for (const [type, amplifier] of effects) player.addEffect(type, 20000000, { amplifier });
+  player.setDynamicProperty(COMPENSATION_KEY, true);
+  player.sendMessage("§a[補填] エンドソードの不具合で消えたバフを付け直しました");
+}
+
+world.afterEvents.playerSpawn.subscribe(({ player, initialSpawn }) => {
+  if (!initialSpawn) return;
+  system.runTimeout(() => { if (player.isValid) compensate(player); }, 40);
+});
+// reload したときは、すでにいる人に playerSpawn が来ない
+world.afterEvents.worldLoad.subscribe(() => {
+  for (const player of world.getAllPlayers()) compensate(player);
 });
