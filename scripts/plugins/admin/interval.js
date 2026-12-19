@@ -13,17 +13,30 @@ function oriId() {
 }
 // 全員の持ち物を全マス調べるので、毎tickだとTPS低下の大きな原因になっていた（2026-10 計測でスクリプト時間の約2割）
 const SCAN_INTERVAL = 20;
+// 1人・1マスで例外が出ても、残りの人とマスのチェックは続ける
 system.runInterval(() => {
     for (const player of world.getAllPlayers()) {
+        try {
+            checkPlayer(player);
+        } catch (e) {
+            console.warn(`[CountryWars] 持ち物のチェックに失敗しました (${player.name}): ${e}`);
+        }
+    }
 
-        const comp = player.getComponent("inventory");
-        const inv = comp.container;
-        const has = []
-        const size = inv.size;
-        for (let i = 0; i < size; i++) {
+}, SCAN_INTERVAL)
+
+function checkPlayer(player) {
+    if (!player.isValid) return;
+    const comp = player.getComponent("inventory");
+    const inv = comp.container;
+    const has = []
+    const size = inv.size;
+    for (let i = 0; i < size; i++) {
+        try {
             const item = inv.getItem(i);
             if (item && !item.typeId.startsWith("trenbankai:")) {
-                if (item.maxAmount != 1) continue;
+                // 重なるアイテムには dynamic property を付けられない（付けようとすると例外になる）
+                if (item.maxAmount != 1 || item.isStackable) continue;
                 let key = item.getDynamicProperty("cw:id");
 
                 if (key === undefined) {
@@ -45,7 +58,8 @@ system.runInterval(() => {
                 }
                 has.push(key);
             }
+        } catch (e) {
+            // このマスだけ飛ばす
         }
     }
-
-}, SCAN_INTERVAL)
+}

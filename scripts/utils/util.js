@@ -524,8 +524,9 @@ world.afterEvents.entityHurt.subscribe((ev) => {
 
     let attacker = ev.damageSource?.damagingEntity;
     if (attacker && (attacker.typeId === "minecraft:arrow" || attacker.typeId === "minecraft:thrown_trident")) {
-        const owner = attacker.getComponent("minecraft:projectile")?.owner;
-        if (owner) attacker = owner;
+        // 当たった矢がもう消えていることがある（消えたものに getComponent を呼ぶと例外になる）
+        const owner = attacker.isValid ? attacker.getComponent("minecraft:projectile")?.owner : undefined;
+        if (owner?.isValid) attacker = owner;
     }
 
     if (attacker && attacker.id !== victim.id) {
@@ -572,14 +573,16 @@ system.runInterval(() => {
 }, 20);
 
 // Combat中の離脱判定
-world.afterEvents.playerLeave.subscribe((ev) => {
-    const playerId = ev.playerId;
+// 抜けた後（afterEvents）はプレイヤーのエンティティが無く、ID の文字列では getScore で引けない
+// （文字列は偽プレイヤーの名前として扱われる）ので、抜ける直前（beforeEvents）にエンティティで読む
+world.beforeEvents.playerLeave.subscribe((ev) => {
+    const player = ev.player;
     const obj = world.scoreboard.getObjective("cw:combat");
-    if (obj) {
+    if (obj && player) {
         try {
-            const score = obj.getScore(playerId) ?? 0;
+            const score = obj.getScore(player) ?? 0;
             if (score > 0) {
-                combatLoggedPlayers.add(playerId);
+                combatLoggedPlayers.add(player.id);
             }
         } catch (e) { }
     }
