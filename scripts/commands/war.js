@@ -78,7 +78,7 @@ async function warForm(player, countryData) {
 }
 async function declareForm(player, countryData) {
     const form = new ModalFormData()
-    const countriesData = countryDatas.idList.map(id => countryDatas.get(id)).filter(data => data.id !== countryData.id && !data.warcountry.includes(countryData.id))
+    const countriesData = countryDatas.idList.map(id => countryDatas.get(id)).filter(data => data.id !== countryData.id && !data.warcountry.includes(countryData.id) && !(countryData.warcountry || []).includes(data.id))
     if (countriesData.length == 0) {
         player.sendMessage({ translate: "cw.warform.declare.none" })
         return
