@@ -2,7 +2,7 @@ import { world, system, EntityDamageCause, GameMode } from "@minecraft/server";
 import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 
 const BOSS_ID = "cw:zodiac_sheep";
-const DIMENSIONS = ["overworld", "nether", "the_end"];
+const DIMENSIONS = ["overworld", "nether", "the_end", "cw:battle_arena"];
 
 // --- 第1形態：トリッキーな魔法羊パラメータ（高頻度・弾数強化版） ---
 const P1_HOMING_DAMAGE = 22;

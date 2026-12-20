@@ -3,7 +3,7 @@ import Shoot, { projectileHit } from "../../../utils/projectile/shoot.js";
 
 const BOSS_ID = "cw:daruma_boss";
 const CORE_ID = "cw:daruma_core";
-const DIMENSIONS = ["overworld", "nether", "the_end"];
+const DIMENSIONS = ["overworld", "nether", "the_end", "cw:battle_arena"];
 
 // --- 超巨大レイドボスだるま（UIメッセージ・床マーカーなし／本体の予備動作＆実体オブジェクトで回避する設計） ---
 const BOSS_BODY_OUTER_R = 4.6;

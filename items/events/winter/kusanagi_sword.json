@@ -14,10 +14,6 @@
       "minecraft:hand_equipped": true,
       "minecraft:icon": "kusanagi_sword",
       "minecraft:damage": 12,
-      "minecraft:enchantable": {
-        "value": 18,
-        "slot": "sword"
-      },
       "minecraft:durability": {
         "max_durability": 2500
       },
@@ -62,5 +58,3 @@
     }
   }
 }
-
-

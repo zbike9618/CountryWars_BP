@@ -5,11 +5,11 @@ const cooldowns = new Map();
 const DEFAULT_MAX_AMPLIFIER = 3;
 // 強すぎる効果は個別に上限を下げる (amplifier 0 = Lv1)
 const MAX_AMPLIFIER = {
-  resistance: 1, // 耐性II (被ダメ-40%)
-  regeneration: 1, // 再生II
+  "minecraft:resistance": 1, // 耐性II (被ダメ-40%)
+  "minecraft:regeneration": 1, // 再生II
 };
 
-world.afterEvents.itemUse.subscribe((event) => {
+world.afterEvents.itemUse.subscribe(async (event) => {
   const { source: player, itemStack } = event;
 
   if (itemStack?.typeId !== "cw:end_sword") return;
@@ -36,19 +36,28 @@ world.afterEvents.itemUse.subscribe((event) => {
     return;
   }
 
-  const effects = player.getEffects();
+  // Effectオブジェクトは付与/削除で無効化されるため、先に値をコピーしておく
+  const effects = [];
+  for (const effect of player.getEffects()) {
+    try {
+      if (!effect.isValid) continue;
+      effects.push({ typeId: effect.typeId, amplifier: effect.amplifier });
+    } catch {
+      // 無効なエフェクトはスキップ
+    }
+  }
 
   if (effects.length === 0) {
     player.sendMessage("失敗!!!!");
     return;
   }
-  for (const effect of effects) {
-    const maxAmplifier = MAX_AMPLIFIER[effect.typeId] ?? DEFAULT_MAX_AMPLIFIER;
-    const amplifier = Math.min(effect.amplifier, maxAmplifier);
-
-    player.addEffect(effect.typeId, 20000000, {
-      amplifier: amplifier,
-      showParticles: effect.isVisible,
+  for (const { typeId, amplifier } of effects) {
+    const maxAmplifier = MAX_AMPLIFIER[typeId] ?? DEFAULT_MAX_AMPLIFIER;
+    const amp = Math.min(amplifier, maxAmplifier);
+    if (Object.keys(MAX_AMPLIFIER).includes(typeId)) player.removeEffect(typeId);
+    player.addEffect(typeId, 20000000, {
+      amplifier: amp,
+      showParticles: true,
     });
   }
   player.addEffect("hunger", 20000000, { amplifier: 100 });

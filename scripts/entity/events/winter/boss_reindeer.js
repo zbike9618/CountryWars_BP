@@ -50,7 +50,7 @@ const PASSABLE_KEYWORDS = [
     "sweet_berry"
 ];
 
-const DIMENSIONS = ["overworld", "nether", "the_end"];
+const DIMENSIONS = ["overworld", "nether", "the_end", "cw:battle_arena"];
 
 /**
  * @type {Map<string, {

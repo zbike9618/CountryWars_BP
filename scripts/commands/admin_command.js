@@ -3,6 +3,7 @@ import { world, system } from "@minecraft/server";
 import { Dypro } from "../utils/dypro";
 import { Stock } from "../utils/stock";
 import { Dimension } from "../utils/dimension";
+import { startBossBattle } from "../events/dim/battlearena";
 const playerDatas = new Dypro("player");
 const countryDatas = new Dypro("country");
 // ===== 管理者用金銭操作コマンド =====
@@ -152,5 +153,13 @@ system.afterEvents.scriptEventReceive.subscribe(ev => {
         } catch {
             player.sendMessage(`§c[Dimension] "${target}" が見つかりません。/scriptevent cw:dim list で確認してください。`);
         }
+    }
+    // ===== ボスバトル開始 (/scriptevent cw:bossbattle [entityTypeId]) =====
+    if (ev.id == "cw:bossbattle") {
+        const player = ev.sourceEntity;
+        if (!player || !player.isValid || player.typeId !== "minecraft:player") return;
+
+        const bossTypeId = (ev.message || "").trim().split(/\s+/)[0] || undefined;
+        startBossBattle(player, bossTypeId);
     }
 })

@@ -8,7 +8,7 @@ import { world, system, EntityDamageCause, EquipmentSlot, MolangVariableMap } fr
 import { Util } from "../../../utils/util.js";
 
 const TYPE = "cw:fugeki";
-const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
+const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end", "cw:battle_arena"];
 
 // ---- 最強ボス用調整定数 ----
 const BASE_ATTACK_DAMAGE = 26;
