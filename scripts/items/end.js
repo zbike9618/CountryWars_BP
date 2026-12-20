@@ -5,8 +5,8 @@ const cooldowns = new Map();
 const DEFAULT_MAX_AMPLIFIER = 3;
 // 強すぎる効果は個別に上限を下げる (amplifier 0 = Lv1)
 const MAX_AMPLIFIER = {
-  resistance: 1, // 耐性II (被ダメ-40%)
-  regeneration: 1, // 再生II
+  "minecraft:resistance": 1, // 耐性II (被ダメ-40%)
+  "minecraft:regeneration": 1, // 再生II
 };
 
 world.afterEvents.itemUse.subscribe((event) => {
@@ -44,10 +44,10 @@ world.afterEvents.itemUse.subscribe((event) => {
   }
   for (const effect of effects) {
     const maxAmplifier = MAX_AMPLIFIER[effect.typeId] ?? DEFAULT_MAX_AMPLIFIER;
-    const amplifier = Math.min(effect.amplifier, maxAmplifier);
-    if (Object.keys(maxAmplifier).includes(effect.typeId)) player.removeEffect(effect.typeId);
+    const amp = Math.min(effect.amplifier, maxAmplifier);
+    if (Object.keys(MAX_AMPLIFIER).includes(effect.typeId)) player.removeEffect(effect.typeId);
     player.addEffect(effect.typeId, 20000000, {
-      amplifier: amplifier,
+      amplifier: amp,
       showParticles: effect.isVisible,
     });
   }
