@@ -14,10 +14,6 @@
       "minecraft:hand_equipped": true,
       "minecraft:icon": "mochi_pickaxe",
       "minecraft:damage": 5,
-      "minecraft:enchantable": {
-        "value": 15,
-        "slot": "pickaxe"
-      },
       "minecraft:durability": {
         "max_durability": 2031
       },
@@ -83,4 +79,3 @@
     }
   }
 }
-

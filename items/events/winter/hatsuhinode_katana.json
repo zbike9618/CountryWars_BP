@@ -14,10 +14,6 @@
       "minecraft:hand_equipped": true,
       "minecraft:icon": "hatsuhinode_katana",
       "minecraft:damage": 8,
-      "minecraft:enchantable": {
-        "value": 16,
-        "slot": "sword"
-      },
       "minecraft:durability": {
         "max_durability": 1800
       },
@@ -49,4 +45,3 @@
     }
   }
 }
-
