@@ -1,4 +1,4 @@
-import { world } from "@minecraft/server";
+import { world, system } from "@minecraft/server";
 
 const COOLDOWN_MS = 30 * 60 * 1000;
 const cooldowns = new Map();
@@ -9,7 +9,7 @@ const MAX_AMPLIFIER = {
   "minecraft:regeneration": 1, // 再生II
 };
 
-world.afterEvents.itemUse.subscribe((event) => {
+world.afterEvents.itemUse.subscribe(async (event) => {
   const { source: player, itemStack } = event;
 
   if (itemStack?.typeId !== "cw:end_sword") return;
@@ -46,6 +46,7 @@ world.afterEvents.itemUse.subscribe((event) => {
     const maxAmplifier = MAX_AMPLIFIER[effect.typeId] ?? DEFAULT_MAX_AMPLIFIER;
     const amp = Math.min(effect.amplifier, maxAmplifier);
     if (Object.keys(MAX_AMPLIFIER).includes(effect.typeId)) player.removeEffect(effect.typeId);
+    await system.waitTicks(1)
     player.addEffect(effect.typeId, 20000000, {
       amplifier: amp,
       showParticles: effect.isVisible,
