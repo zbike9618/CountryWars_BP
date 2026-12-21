@@ -32,5 +32,7 @@ export function webApiRequest(method, path, body) {
         new HttpHeader("Authorization", auth)
     ];
     if (body !== undefined) request.body = JSON.stringify(body);
+    // 無いと、応答が返らなかったときに呼び出し側の「通信中」の印が残り、次の再起動まで止まる
+    request.timeout = 10;
     return http.request(request);
 }
