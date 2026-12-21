@@ -49,7 +49,7 @@ function spawnPurpleParticles(entity) {
 function displayCurseActionBar(player, gauge, playSound = false) {
     let msg = "";
     if (gauge >= 75) {
-        msg = `§5【呪いの侵食】 §c${gauge}% §4[攻撃力+10 / 反動侵食]`;
+        msg = `§5【呪いの侵食】 §c${gauge}% §4[攻撃力+6 / 反動侵食]`;
     } else if (gauge >= 50) {
         msg = `§5【呪いの侵食】 §6${gauge}% §c[攻撃力+6 / 鈍足]`;
     } else if (gauge >= 25) {
@@ -167,7 +167,7 @@ world.beforeEvents.entityHurt.subscribe((ev) => {
 
         let bonusDamage = 0;
         if (isRampage) {
-            bonusDamage = 16; // 100%: 攻撃力大幅上昇
+            bonusDamage = 10; // 100%: 攻撃力大幅上昇
         } else if (gauge >= 75) {
             bonusDamage = 10; // 75〜99%: 大幅に攻撃力上昇
         } else if (gauge >= 50) {

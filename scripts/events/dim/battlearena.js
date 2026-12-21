@@ -1,5 +1,6 @@
 
 import { Dimension } from "../../utils/dimension.js";
+import { Team } from "../../utils/team.js";
 import { world, system } from "@minecraft/server";
 // トップレベルで宣言するだけで起動時に自動でネイティブカスタムディメンションが登録される
 export const iceRealm = Dimension.create("cw:battle_arena", {
@@ -17,7 +18,7 @@ const arenapos = [
     [[-61, -102], [59, -102]]
 ];
 
-const LOBBY_POS = { x: 0, y: 64, z: 0 };
+const LOBBY_POS = { x: 28, y: 64, z: -20 };
 
 // ルームデータの初期化
 const rooms = [];
@@ -40,8 +41,10 @@ for (const [[x1, z1], [x2, z2]] of arenapos) {
             playerSpawn: { x: startX + 14.5, y: y, z: startZ + 22.5 },
             bossSpawn: { x: startX + 14.5, y: y, z: startZ + 6.5 },
             inUse: false,
-            playerId: null,
-            bossId: null
+            playerIds: [],
+            teamName: null,
+            bossId: null,
+            startTick: 0
         });
     }
 }
@@ -101,67 +104,221 @@ function pickFarthestRoom() {
 }
 
 /**
- * 1. ボスバトル開始
+ * プレイヤーが現在参加しているルームを取得
  */
-export function startBossBattle(player, bossTypeId = "minecraft:ravager") {
-    if (rooms.some(r => r.playerId === player.id)) {
-        player.sendMessage("§cすでにボスバトルに挑戦中です！");
-        return;
+export function getPlayerRoom(playerOrId) {
+    const pid = typeof playerOrId === "string" ? playerOrId : playerOrId?.id;
+    if (!pid) return null;
+    return rooms.find(r => r.inUse && r.playerIds.includes(pid)) ?? null;
+}
+
+/**
+ * 複数人参加時のスポーン位置を少し散らす（ルーム内に収める）
+ */
+function getPlayerSpawnPos(room, index, total) {
+    if (total <= 1) return { ...room.playerSpawn };
+    const angle = (Math.PI * 2 * index) / total;
+    const radius = Math.min(2.5, 0.8 + total * 0.25);
+    return {
+        x: room.playerSpawn.x + Math.cos(angle) * radius,
+        y: room.playerSpawn.y,
+        z: room.playerSpawn.z + Math.sin(angle) * radius
+    };
+}
+
+function getRoomOnlinePlayers(room) {
+    const idSet = new Set(room.playerIds);
+    return world.getAllPlayers().filter(p => p.isValid && idSet.has(p.id));
+}
+
+function broadcastToRoom(room, message) {
+    for (const p of getRoomOnlinePlayers(room)) {
+        try { p.sendMessage(message); } catch { }
+    }
+}
+
+/**
+ * 1. ボスバトル開始（単体・複数プレイヤー・チーム対応）
+ * @param {import("@minecraft/server").Player | import("@minecraft/server").Player[]} playersOrPlayer
+ * @param {string} [bossTypeId="minecraft:ravager"]
+ * @param {{ includeTeam?: boolean, teamName?: string | null }} [options]
+ */
+export function startBossBattle(playersOrPlayer, bossTypeId = "minecraft:ravager", options = {}) {
+    let participants = [];
+    let teamName = options.teamName ?? null;
+
+    if (Array.isArray(playersOrPlayer)) {
+        participants = playersOrPlayer.filter(p => p && p.isValid && p.typeId === "minecraft:player");
+    } else if (playersOrPlayer && playersOrPlayer.isValid) {
+        if (options.includeTeam !== false) {
+            const team = Team.getPlayerTeam(playersOrPlayer);
+            if (team) {
+                teamName = team.name;
+                participants = Team.getOnlineMembers(team.name);
+            }
+        }
+        if (participants.length === 0) {
+            participants = [playersOrPlayer];
+        }
+    }
+
+    // 重複除去
+    const seen = new Set();
+    participants = participants.filter(p => {
+        if (seen.has(p.id)) return false;
+        seen.add(p.id);
+        return true;
+    });
+
+    if (participants.length === 0) return false;
+
+    const alreadyInBattle = participants.filter(p => getPlayerRoom(p));
+    if (alreadyInBattle.length > 0) {
+        const names = alreadyInBattle.map(p => p.name).join(", ");
+        for (const p of participants) {
+            p.sendMessage(`§c${names} はすでにボスバトルに挑戦中です！`);
+        }
+        return false;
     }
 
     const room = pickFarthestRoom();
     if (!room) {
-        player.sendMessage("§c現在すべてのバトルルームが満員です。");
-        return;
+        for (const p of participants) {
+            p.sendMessage("§c現在すべてのバトルルームが満員です。");
+        }
+        return false;
     }
 
     room.inUse = true;
-    room.playerId = player.id;
+    room.playerIds = participants.map(p => p.id);
+    room.teamName = teamName;
     room.startTick = system.currentTick;
 
-    // 闘技場ディメンションへ移動（別ディメンションにいても対応）
-    if (!iceRealm.enter(player, room.playerSpawn)) {
-        resetRoom(room, iceRealm.getNative());
-        player.sendMessage("§c闘技場への移動に失敗しました。");
-        return;
+    // 全参加者を闘技場ディメンションへ移動
+    const entered = [];
+    for (let i = 0; i < participants.length; i++) {
+        const p = participants[i];
+        const spawnPos = getPlayerSpawnPos(room, i, participants.length);
+        if (iceRealm.enter(p, spawnPos)) {
+            entered.push(p);
+        } else {
+            p.sendMessage("§c闘技場への移動に失敗しました。");
+        }
     }
-    player.sendMessage(`§6§l[ルーム #${room.id}] ボスバトル開始！`);
 
-    // チャンク読込を待ってからボスを召喚
-    system.runTimeout(() => {
-        if (!room.inUse || room.playerId !== player.id) return;
-        try {
-            if (player.isValid) {
-                player.teleport(room.playerSpawn, { dimension: iceRealm.getNative(), facingLocation: room.bossSpawn });
+    if (entered.length === 0) {
+        resetRoom(room, iceRealm.getNative());
+        return false;
+    }
+
+    room.playerIds = entered.map(p => p.id);
+
+    const memberNames = entered.map(p => p.name).join(", ");
+    const teamLabel = teamName ? ` [チーム: ${teamName}]` : "";
+    for (const p of entered) {
+        p.sendMessage(`§6§l[ルーム #${room.id}]${teamLabel} ボスバトル開始！ §r§7(${entered.length}人: ${memberNames})`);
+    }
+
+    // ディメンション移動の完了を待ってからボスを召喚する。
+    // ※移動中(ロード画面中)に再テレポートやスポーンを行うと、クライアントとサーバーの
+    //   位置がズレて「見えているのに攻撃が当たらない」状態になるため、移動完了後に余裕をもたせる。
+    const waitStart = system.currentTick;
+    let arrivedTick = -1;
+    const handle = system.runInterval(() => {
+        const alivePlayers = getRoomOnlinePlayers(room);
+        if (!room.inUse || alivePlayers.length === 0) {
+            system.clearRun(handle);
+            if (room.inUse) resetRoom(room, iceRealm.getNative());
+            return;
+        }
+
+        if (arrivedTick < 0) {
+            if (alivePlayers.some(p => iceRealm.isInside(p))) {
+                arrivedTick = system.currentTick;
+            } else if (system.currentTick - waitStart > 400) {
+                system.clearRun(handle);
+                broadcastToRoom(room, "§c闘技場への移動がタイムアウトしました。");
+                resetRoom(room, iceRealm.getNative());
             }
+            return;
+        }
+
+        // 到着後 2秒待ってから召喚
+        if (system.currentTick - arrivedTick < 40) return;
+        system.clearRun(handle);
+
+        try {
+            room.startTick = system.currentTick;
             const boss = iceRealm.getNative().spawnEntity(bossTypeId, room.bossSpawn);
             room.bossId = boss.id;
         } catch (e) {
             console.warn(`[BattleArena] ボス召喚失敗 (${bossTypeId}): ${e}`);
-            if (player.isValid) player.sendMessage(`§cボス "${bossTypeId}" を召喚できませんでした。`);
+            broadcastToRoom(room, `§cボス "${bossTypeId}" を召喚できませんでした。`);
             resetRoom(room, iceRealm.getNative());
         }
-    }, 20);
+    }, 5);
+
+    return true;
 }
 
 /**
- * 2. 定期チェック（1秒ごと）：プレイヤーのエリア外脱出＆ボスのめり込み防止
+ * すでに進行中のルームへ途中参加する
+ */
+export function joinBossBattle(player, targetPlayerOrRoomId) {
+    if (!player || !player.isValid) return false;
+    if (getPlayerRoom(player)) {
+        player.sendMessage("§cすでにボスバトルに挑戦中です！");
+        return false;
+    }
+
+    const room = typeof targetPlayerOrRoomId === "number"
+        ? rooms.find(r => r.inUse && r.id === targetPlayerOrRoomId)
+        : getPlayerRoom(targetPlayerOrRoomId);
+
+    if (!room) {
+        player.sendMessage("§c参加できる進行中のバトルルームが見つかりません。");
+        return false;
+    }
+
+    if (!iceRealm.enter(player, room.playerSpawn)) {
+        player.sendMessage("§c闘技場への移動に失敗しました。");
+        return false;
+    }
+
+    room.playerIds.push(player.id);
+    broadcastToRoom(room, `§a${player.name} が [ルーム #${room.id}] に参加しました！（現在 ${room.playerIds.length}人）`);
+    return true;
+}
+
+/**
+ * 2. 定期チェック（5秒ごと）：プレイヤーのエリア外脱出＆ボスのめり込み防止
  */
 system.runInterval(() => {
     for (const room of rooms) {
         if (!room.inUse) continue;
         // 開始直後はディメンション移動中の可能性があるのでチェックしない
+        if (!room.bossId) continue; // ボス召喚待ち中
         if (system.currentTick - (room.startTick ?? 0) < 60) continue;
 
-        const player = world.getAllPlayers().find(p => p.id === room.playerId);
+        const allPlayers = world.getAllPlayers();
+        const remainingIds = [];
 
-        // プレイヤーが見つからない、または部屋の外に出た場合
-        if (!player || !iceRealm.isInside(player) || !isInsideRoom(player.location, room)) {
-            if (player) {
-                player.sendMessage("§cエリア外に出たためバトルが中断されました。");
+        for (const pid of room.playerIds) {
+            const player = allPlayers.find(p => p.id === pid);
+            if (!player || !player.isValid || !iceRealm.isInside(player) || !isInsideRoom(player.location, room)) {
+                if (player && player.isValid) {
+                    player.sendMessage("§cエリア外に出たためバトルから離脱しました。");
+                }
+                continue;
             }
-            const dim = player ? player.dimension : world.getDimension("overworld");
-            resetRoom(room, dim);
+            remainingIds.push(pid);
+        }
+
+        room.playerIds = remainingIds;
+
+        // 部屋内に誰もいなくなったらリセット
+        if (room.playerIds.length === 0) {
+            resetRoom(room, iceRealm.getNative());
             continue;
         }
 
@@ -184,11 +341,18 @@ world.afterEvents.entityDie.subscribe((event) => {
     // ボス撃破
     const clearedRoom = rooms.find(r => r.inUse && r.bossId === deadEntity.id);
     if (clearedRoom) {
-        const player = world.getAllPlayers().find(p => p.id === clearedRoom.playerId);
-        if (player) {
-            player.sendMessage("§b§lBOSS DEFEATED! ボスを討伐しました！");
+        const players = getRoomOnlinePlayers(clearedRoom);
+        if (players.length > 0) {
+            for (const player of players) {
+                player.sendMessage("§b§lBOSS DEFEATED! ボスを討伐しました！");
+            }
+            const returnIds = [...clearedRoom.playerIds];
             system.runTimeout(() => {
-                if (player.isValid) player.teleport(LOBBY_POS, { dimension: iceRealm.getNative() });
+                const dim = iceRealm.getNative();
+                for (const pid of returnIds) {
+                    const p = world.getAllPlayers().find(pl => pl.id === pid);
+                    if (p && p.isValid) p.teleport(LOBBY_POS, { dimension: dim });
+                }
                 resetRoom(clearedRoom, deadEntity.dimension);
             }, 100);
         } else {
@@ -199,10 +363,16 @@ world.afterEvents.entityDie.subscribe((event) => {
 
     // プレイヤー敗北
     if (deadEntity.typeId === "minecraft:player") {
-        const failedRoom = rooms.find(r => r.inUse && r.playerId === deadEntity.id);
+        const failedRoom = getPlayerRoom(deadEntity.id);
         if (failedRoom) {
             deadEntity.sendMessage("§c§lYOU DIED... ボスに敗北しました。");
-            resetRoom(failedRoom, deadEntity.dimension);
+            failedRoom.playerIds = failedRoom.playerIds.filter(id => id !== deadEntity.id);
+
+            if (failedRoom.playerIds.length === 0) {
+                resetRoom(failedRoom, deadEntity.dimension);
+            } else {
+                broadcastToRoom(failedRoom, `§e${deadEntity.name} §cが倒れた！（残り ${failedRoom.playerIds.length}人）`);
+            }
         }
     }
 });
@@ -211,9 +381,12 @@ world.afterEvents.entityDie.subscribe((event) => {
  * 4. ログアウト時の自動リセット
  */
 world.afterEvents.playerLeave.subscribe((event) => {
-    const leftRoom = rooms.find(r => r.inUse && r.playerId === event.playerId);
+    const leftRoom = getPlayerRoom(event.playerId);
     if (leftRoom) {
-        resetRoom(leftRoom, world.getDimension("overworld"));
+        leftRoom.playerIds = leftRoom.playerIds.filter(id => id !== event.playerId);
+        if (leftRoom.playerIds.length === 0) {
+            resetRoom(leftRoom, iceRealm.getNative());
+        }
     }
 });
 
@@ -233,6 +406,8 @@ function resetRoom(room, _dimension) {
     }
 
     room.inUse = false;
-    room.playerId = null;
+    room.playerIds = [];
+    room.teamName = null;
     room.bossId = null;
+    room.startTick = 0;
 }

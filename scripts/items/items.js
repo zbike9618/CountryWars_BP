@@ -33,6 +33,7 @@ import "./events/winter/christ_cross.js";
 import "./events/winter/mochi_pickaxe.js";
 import "./events/winter/star_cookie_chakram.js";
 import "./events/winter/dear_horn_lance.js";
+import "./events/winter/present_box.js";
 import "./candy.js";
 import "./shogo_ticket.js";
 
