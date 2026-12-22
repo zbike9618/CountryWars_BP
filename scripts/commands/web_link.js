@@ -2,7 +2,7 @@ import * as server from "@minecraft/server";
 import { webApiEnabled, webApiRequest } from "../utils/web_api.js";
 const { system } = server;
 
-// ./link: サイト（www.gozakura.org/support）で本人だと確かめるためのコードを、本人にだけ出す。
+// /link: サイト（www.gozakura.org/support）で本人だと確かめるためのコードを、本人にだけ出す。
 // コードを作って覚えておくのは cw-web-api。BAN の画面に出すコード（plugins/admin/system.js）もここから頼む
 
 const COOLDOWN_MS = 10 * 1000;
