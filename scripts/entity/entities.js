@@ -6,3 +6,4 @@ import "./events/winter/daruma_boss";
 import "./events/winter/black_santa";
 import "./events/winter/fugeki";
 import "./events/winter/winter";
+import "./mob_limit";
