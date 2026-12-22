@@ -49,7 +49,7 @@ function spawnPurpleParticles(entity) {
 function displayCurseActionBar(player, gauge, playSound = false) {
     let msg = "";
     if (gauge >= 75) {
-        msg = `§5【呪いの侵食】 §c${gauge}% §4[攻撃力+6 / 反動侵食]`;
+        msg = `§5【呪いの侵食】 §c${gauge}% §4[攻撃力+10 / 反動侵食]`;
     } else if (gauge >= 50) {
         msg = `§5【呪いの侵食】 §6${gauge}% §c[攻撃力+6 / 鈍足]`;
     } else if (gauge >= 25) {
@@ -116,7 +116,7 @@ function runRampageStep(playerId, sequenceId) {
         player.playSound("mob.wither.hurt", { volume: 0.3, pitch: 1.5 });
 
         const remainingSec = Math.max(1, Math.ceil((state.endTick - system.currentTick) / 20));
-        player.onScreenDisplay?.setActionBar(`§5§l【呪いの暴走】 100% §d残り ${remainingSec}秒 §4[超強化+16 / 侵食ダメージ]`);
+        player.onScreenDisplay?.setActionBar(`§5§l【呪いの暴走】 100% §d残り ${remainingSec}秒 §4[超強化+10 / 侵食ダメージ]`);
     } catch { }
 
     // 次のステップを予約
@@ -253,7 +253,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
         if (isRampage) {
             const state = rampageMap.get(player.id);
             const remainingSec = state ? Math.max(1, Math.ceil((state.endTick - system.currentTick) / 20)) : 0;
-            player.onScreenDisplay?.setActionBar(`§5§l【呪いの暴走】 100% §d残り ${remainingSec}秒 §4[超強化+16 / 侵食ダメージ]`);
+            player.onScreenDisplay?.setActionBar(`§5§l【呪いの暴走】 100% §d残り ${remainingSec}秒 §4[超強化+10 / 侵食ダメージ]`);
             player.playSound("mob.wither.hurt", { volume: 0.3, pitch: 1.5 });
         } else {
             const gauge = curseGaugeMap.get(player.id) ?? 0;
