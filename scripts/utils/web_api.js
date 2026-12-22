@@ -22,9 +22,10 @@ if (!webApiEnabled) {
  * @param {"GET" | "POST"} method
  * @param {string} path
  * @param {any} [body]
+ * @param {number} [timeout] 秒
  * @returns {Promise<import("@minecraft/server-net").HttpResponse>}
  */
-export function webApiRequest(method, path, body) {
+export function webApiRequest(method, path, body, timeout = 10) {
     const request = new HttpRequest(BASE_URL + path);
     request.method = method === "POST" ? HttpRequestMethod.Post : HttpRequestMethod.Get;
     request.headers = [
@@ -33,6 +34,6 @@ export function webApiRequest(method, path, body) {
     ];
     if (body !== undefined) request.body = JSON.stringify(body);
     // 無いと、応答が返らなかったときに呼び出し側の「通信中」の印が残り、次の再起動まで止まる
-    request.timeout = 10;
+    request.timeout = timeout;
     return http.request(request);
 }
