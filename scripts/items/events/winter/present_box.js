@@ -10,11 +10,11 @@ const PRESENT_BOX_ID = "cw:present_box";
  * - label: 通知に表示する名前（省略時はアイテムID）
  */
 const PRESENT_LOOT_POOL = [
-    { id: "minecraft:iron_ingot", amount: 16, weight: 40, label: "§f§l【ノーマル】§r §f鉄インゴット×16" },
-    { id: "minecraft:diamond", amount: 10, weight: 30, label: "§7§l【コモン】§r §fダイヤモンド×10" },
-    { id: "minecraft:golden_apple", amount: 16, weight: 10, label: "§e§l【アンコモン】§r §f金リンゴ×16" },
+    { id: "minecraft:iron_ingot", amount: 16, weight: 40, label: "§f§l【ノーマル】§r §f鉄インゴット" },
+    { id: "minecraft:diamond", amount: 10, weight: 30, label: "§7§l【コモン】§r §fダイヤモンド" },
+    { id: "minecraft:golden_apple", amount: 16, weight: 10, label: "§e§l【アンコモン】§r §f金リンゴ" },
     { id: "minecraft:elytra", amount: 1, weight: 5, label: "§8§l【レア】§r §fエリトラ" },
-    { id: "cw:bill_10000", amount: 1, weight: 5, label: "§e§l【レア】§r §f1万円札×2" },
+    { id: "cw:bill_10000", amount: 2, weight: 5, label: "§e§l【レア】§r §f1万円札" },
     { id: "cw:cursed_sword", amount: 1, weight: 2, label: "§d§l【ユニーク】§r 呪いの剣(復刻)" },
     { id: "cw:ghost_pickaxe", amount: 1, weight: 2, label: "§d§l【ユニーク】§r ゴーストピッケル(復刻)" },
     { id: "cw:black_scythe", amount: 1, weight: 2, label: "§d§l【ユニーク】§r 黒い鎌(復刻)" },

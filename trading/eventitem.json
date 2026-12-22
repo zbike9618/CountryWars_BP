@@ -165,6 +165,29 @@
 							"trader_exp": 0,
 							"max_uses": -1,
 							"reward_exp": false
+						},
+						{
+							"wants": [
+								{
+									"item": "cw:mochi",
+									"quantity": 15
+								}
+							],
+							"gives": [
+								{
+									"item": "cw:present_box",
+									"quantity": 1,
+									"functions": [
+										{
+											"function": "set_lore",
+											"lore": "§fランダムなプレゼントがもらえる"
+										}
+									]
+								}
+							],
+							"trader_exp": 0,
+							"max_uses": -1,
+							"reward_exp": false
 						}
 					]
 				}

@@ -40,15 +40,26 @@ function countRequiredSlots(items) {
  *   description?: string,
  *   money?: number,
  *   items?: Array<{ typeId: string, amount: number, nameTag?: string, lore?: string[] }>,
- *   createdAt: number
+ *   createdAt: number,
+ *   expiresAt?: number | null
  * }
  */
 export class Reward {
+    /**
+     * 期限切れを除いた有効な報酬一覧を取得（期限切れが混ざっていれば自動削除）
+     */
     static list(playerOrId) {
         const pid = resolvePlayerId(playerOrId);
         if (!pid) return [];
-        const list = rewardDatas.get(pid);
-        return Array.isArray(list) ? list : [];
+        const raw = rewardDatas.get(pid);
+        if (!Array.isArray(raw) || raw.length === 0) return [];
+
+        const now = Date.now();
+        const valid = raw.filter(r => !r?.expiresAt || r.expiresAt > now);
+        if (valid.length !== raw.length) {
+            this._save(pid, valid);
+        }
+        return valid;
     }
 
     static _save(pid, list) {
@@ -60,9 +71,9 @@ export class Reward {
     }
 
     /**
-     * プレイヤーの報酬ボックスに1件追加する
+     * プレイヤーの報酬ボックスに1件追加する（オフラインID指定も可）
      * @param {import("@minecraft/server").Player | string} playerOrId
-     * @param {{ title?: string, description?: string, money?: number, items?: Array<{ typeId: string, amount: number, nameTag?: string, lore?: string[] }> }} data
+     * @param {{ title?: string, description?: string, money?: number, items?: Array<{ typeId: string, amount: number, nameTag?: string, lore?: string[] }>, expiresAt?: number | null, expireMinutes?: number }} data
      */
     static add(playerOrId, data = {}) {
         const pid = resolvePlayerId(playerOrId);
@@ -82,13 +93,22 @@ export class Reward {
 
         if (money <= 0 && items.length === 0) return null;
 
+        const now = Date.now();
+        let expiresAt = null;
+        if (Number.isFinite(data.expiresAt) && data.expiresAt > now) {
+            expiresAt = Math.floor(data.expiresAt);
+        } else if (Number.isFinite(data.expireMinutes) && data.expireMinutes > 0) {
+            expiresAt = Math.floor(now + data.expireMinutes * 60 * 1000);
+        }
+
         const entry = {
             id: createRewardId(),
             title: String(data.title || "報酬"),
             description: data.description ? String(data.description) : "",
             money,
             items,
-            createdAt: Date.now()
+            createdAt: now,
+            expiresAt
         };
 
         const list = this.list(pid);
@@ -101,7 +121,8 @@ export class Reward {
             : playerOrId;
         if (player && player.isValid) {
             try {
-                player.sendMessage(`§e[Reward] §f新しい報酬「§b${entry.title}§f」が届きました！ §a/cw:reward §fで受け取れます。`);
+                const expText = expiresAt ? ` §7(期限: ${this.formatRemaining(expiresAt)})` : "";
+                player.sendMessage(`§e[Reward] §f新しい報酬「§b${entry.title}§f」が届きました！${expText} §a/cw:reward §fで受け取れます。`);
                 player.playSound("random.orb", { volume: 0.7, pitch: 1.2 });
             } catch { }
         }
@@ -119,10 +140,16 @@ export class Reward {
         const list = this.list(player.id);
         const index = list.findIndex(r => r.id === rewardId);
         if (index === -1) {
-            return { ok: false, message: "この報酬はすでに受け取り済みです。" };
+            return { ok: false, message: "§cこの報酬は受け取り済みか、受け取り期限が切れています。" };
         }
 
         const reward = list[index];
+        if (reward.expiresAt && Date.now() > reward.expiresAt) {
+            list.splice(index, 1);
+            this._save(player.id, list);
+            return { ok: false, message: "§cこの報酬は受け取り期限が切れています。" };
+        }
+
         const items = Array.isArray(reward.items) ? reward.items : [];
         const inv = player.getComponent("minecraft:inventory")?.container;
 
@@ -154,7 +181,7 @@ export class Reward {
                     stacks.push(stack);
                     remaining -= qty;
                 }
-            } catch (e) {
+            } catch {
                 return { ok: false, message: `§cアイテム "${item.typeId}" の生成に失敗しました。` };
             }
         }
@@ -211,6 +238,20 @@ export class Reward {
         const pid = resolvePlayerId(playerOrId);
         if (!pid) return;
         rewardDatas.delete(pid);
+    }
+
+    static formatRemaining(expiresAt) {
+        if (!expiresAt) return "無期限";
+        const diff = expiresAt - Date.now();
+        if (diff <= 0) return "期限切れ";
+        const totalMin = Math.ceil(diff / 60000);
+        if (totalMin < 60) return `あと${totalMin}分`;
+        const totalHours = Math.floor(totalMin / 60);
+        const remMin = totalMin % 60;
+        if (totalHours < 24) return remMin > 0 ? `あと${totalHours}時間${remMin}分` : `あと${totalHours}時間`;
+        const days = Math.floor(totalHours / 24);
+        const remHours = totalHours % 24;
+        return remHours > 0 ? `あと${days}日${remHours}時間` : `あと${days}日`;
     }
 
     static formatSummary(reward) {

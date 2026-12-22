@@ -1,6 +1,7 @@
 
 import { Dimension } from "../../utils/dimension.js";
 import { Team } from "../../utils/team.js";
+import { Reward } from "../../utils/reward.js";
 import { world, system } from "@minecraft/server";
 // トップレベルで宣言するだけで起動時に自動でネイティブカスタムディメンションが登録される
 export const iceRealm = Dimension.create("cw:battle_arena", {
@@ -42,6 +43,7 @@ for (const [[x1, z1], [x2, z2]] of arenapos) {
             bossSpawn: { x: startX + 14.5, y: y, z: startZ + 6.5 },
             inUse: false,
             playerIds: [],
+            hitPlayerIds: new Set(),
             teamName: null,
             bossId: null,
             startTick: 0
@@ -332,6 +334,132 @@ system.runInterval(() => {
     }
 }, 100); // 100tick = 5秒ごとにチェック
 
+const BOSS_LOOT_TABLES = {
+    "cw:dear": {
+        name: "トナカイボス",
+        pools: [
+            [{ id: "cw:mochi", min: 3, max: 5, weight: 1 }],
+            [
+                { id: "cw:dear_horn_lance", min: 1, max: 1, weight: 15 },
+                { id: "minecraft:air", min: 1, max: 1, weight: 85 }
+            ]
+        ]
+    },
+    "cw:zodiac_sheep": {
+        name: "干支の羊",
+        pools: [
+            [{ id: "cw:mochi", min: 5, max: 10, weight: 1 }],
+            [
+                { id: "cw:wool_helmet", min: 1, max: 1, weight: 5 },
+                { id: "cw:wool_chestplate", min: 1, max: 1, weight: 5 },
+                { id: "cw:wool_leggings", min: 1, max: 1, weight: 5 },
+                { id: "cw:wool_boots", min: 1, max: 1, weight: 5 },
+                { id: "minecraft:air", min: 1, max: 1, weight: 80 }
+            ]
+        ]
+    },
+    "cw:cookie_man": {
+        name: "クッキーマン",
+        pools: [
+            [{ id: "cw:mochi", min: 1, max: 2, weight: 1 }],
+            [
+                { id: "cw:star_cookie_chakram", min: 1, max: 1, weight: 15 },
+                { id: "minecraft:air", min: 1, max: 1, weight: 85 }
+            ]
+        ]
+    },
+    "cw:daruma_boss": {
+        name: "だるまボス",
+        pools: [
+            [{ id: "cw:mochi", min: 20, max: 30, weight: 1 }],
+            [
+                { id: "cw:hatsuhinode_katana", min: 1, max: 1, weight: 15 },
+                { id: "minecraft:air", min: 1, max: 1, weight: 85 }
+            ]
+        ]
+    },
+    "cw:black_santa": {
+        name: "ブラックサンタ",
+        pools: [
+            [{ id: "cw:mochi", min: 5, max: 8, weight: 1 }],
+            [
+                { id: "cw:candy_cane_scythe", min: 1, max: 1, weight: 15 },
+                { id: "minecraft:air", min: 1, max: 1, weight: 85 }
+            ]
+        ]
+    },
+    "cw:fugeki": {
+        name: "巫覡",
+        pools: [
+            [{ id: "cw:mochi", min: 30, max: 40, weight: 1 }]
+        ]
+    }
+};
+
+function rollLootPool(entries) {
+    const total = entries.reduce((s, e) => s + (e.weight || 0), 0);
+    if (total <= 0) return null;
+    let r = Math.random() * total;
+    for (const e of entries) {
+        r -= (e.weight || 0);
+        if (r <= 0) return e;
+    }
+    return entries[entries.length - 1] ?? null;
+}
+
+function rollBossLootItems(bossTypeId, deadEntity) {
+    const table = BOSS_LOOT_TABLES[bossTypeId];
+    if (table) {
+        const merged = new Map();
+        for (const pool of table.pools) {
+            const picked = rollLootPool(pool);
+            if (!picked || picked.id === "minecraft:air") continue;
+            const min = picked.min ?? 1;
+            const max = picked.max ?? min;
+            const amount = min + Math.floor(Math.random() * (max - min + 1));
+            if (amount <= 0) continue;
+            merged.set(picked.id, (merged.get(picked.id) ?? 0) + amount);
+        }
+        return [...merged.entries()].map(([typeId, amount]) => ({ typeId, amount }));
+    }
+
+    // カスタムテーブル未登録のエンティティはネイティブLootTableManagerがあれば試行
+    try {
+        const mgr = world.getLootTableManager?.();
+        const stacks = mgr?.generateLootFromEntity?.(deadEntity);
+        if (Array.isArray(stacks) && stacks.length > 0) {
+            const merged = new Map();
+            for (const st of stacks) {
+                if (!st || st.typeId === "minecraft:air") continue;
+                merged.set(st.typeId, (merged.get(st.typeId) ?? 0) + st.amount);
+            }
+            return [...merged.entries()].map(([typeId, amount]) => ({ typeId, amount }));
+        }
+    } catch { }
+
+    return [];
+}
+
+function resolveAttackerPlayer(damageSource) {
+    const direct = damageSource?.damagingEntity;
+    if (direct?.isValid && direct.typeId === "minecraft:player") return direct;
+    const owner = damageSource?.damagingProjectile?.getComponent?.("minecraft:projectile")?.owner;
+    if (owner?.isValid && owner.typeId === "minecraft:player") return owner;
+    return null;
+}
+
+// ボスに1回以上ダメージを与えたプレイヤーを記録
+world.afterEvents.entityHurt.subscribe((event) => {
+    const hurt = event.hurtEntity;
+    if (!hurt || event.damage <= 0) return;
+    const room = rooms.find(r => r.inUse && r.bossId === hurt.id);
+    if (!room) return;
+    const attacker = resolveAttackerPlayer(event.damageSource);
+    if (attacker && room.playerIds.includes(attacker.id)) {
+        room.hitPlayerIds.add(attacker.id);
+    }
+});
+
 /**
  * 3. ボス撃破・プレイヤー敗北の判定
  */
@@ -341,10 +469,31 @@ world.afterEvents.entityDie.subscribe((event) => {
     // ボス撃破
     const clearedRoom = rooms.find(r => r.inUse && r.bossId === deadEntity.id);
     if (clearedRoom) {
+        // トドメの一撃も攻撃記録に含める
+        const killer = resolveAttackerPlayer(event.damageSource);
+        if (killer && clearedRoom.playerIds.includes(killer.id)) {
+            clearedRoom.hitPlayerIds.add(killer.id);
+        }
+
         const players = getRoomOnlinePlayers(clearedRoom);
+        const bossTypeId = deadEntity.typeId;
+        const bossDisplayName = BOSS_LOOT_TABLES[bossTypeId]?.name ?? bossTypeId;
+
         if (players.length > 0) {
             for (const player of players) {
                 player.sendMessage("§b§lBOSS DEFEATED! ボスを討伐しました！");
+                if (!clearedRoom.hitPlayerIds.has(player.id)) {
+                    player.sendMessage("§7（※ボスに1回以上攻撃していないため討伐報酬はありません）");
+                    continue;
+                }
+                const lootItems = rollBossLootItems(bossTypeId, deadEntity);
+                if (lootItems.length > 0) {
+                    Reward.add(player, {
+                        title: `${bossDisplayName} 討伐報酬`,
+                        description: "闘技場でボスを討伐した報酬です。",
+                        items: lootItems
+                    });
+                }
             }
             const returnIds = [...clearedRoom.playerIds];
             system.runTimeout(() => {
@@ -407,6 +556,7 @@ function resetRoom(room, _dimension) {
 
     room.inUse = false;
     room.playerIds = [];
+    room.hitPlayerIds.clear();
     room.teamName = null;
     room.bossId = null;
     room.startTick = 0;
