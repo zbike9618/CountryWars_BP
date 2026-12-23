@@ -1,9 +1,16 @@
 import { Util } from "../utils/util";
-import { world, system } from "@minecraft/server";
+import {
+    world,
+    system,
+    CommandPermissionLevel,
+    CustomCommandParamType,
+    CustomCommandStatus
+} from "@minecraft/server";
 import { Dypro } from "../utils/dypro";
 import { Stock } from "../utils/stock";
 import { Dimension } from "../utils/dimension";
-import { startBossBattle } from "../events/dim/battlearena";
+import { Team } from "../utils/team";
+import { startBossBattle, joinBossBattle } from "../events/dim/battlearena";
 const playerDatas = new Dypro("player");
 const countryDatas = new Dypro("country");
 // ===== 管理者用金銭操作コマンド =====
@@ -154,12 +161,81 @@ system.afterEvents.scriptEventReceive.subscribe(ev => {
             player.sendMessage(`§c[Dimension] "${target}" が見つかりません。/scriptevent cw:dim list で確認してください。`);
         }
     }
-    // ===== ボスバトル開始 (/scriptevent cw:bossbattle [entityTypeId]) =====
+    // ===== ボスバトル開始 (/scriptevent cw:bossbattle [entityTypeId] [team:<チーム名>|join:<プレイヤー名>]) =====
     if (ev.id == "cw:bossbattle") {
         const player = ev.sourceEntity;
-        if (!player || !player.isValid || player.typeId !== "minecraft:player") return;
+        const args = (ev.message || "").trim().split(/\s+/).filter(Boolean);
 
-        const bossTypeId = (ev.message || "").trim().split(/\s+/)[0] || undefined;
+        // 途中参加: /scriptevent cw:bossbattle join <プレイヤー名 or ルーム番号>
+        if (args[0] === "join") {
+            if (!player || !player.isValid || player.typeId !== "minecraft:player") return;
+            const targetArg = args[1];
+            if (!targetArg) {
+                player.sendMessage("§e使い方: /scriptevent cw:bossbattle join <プレイヤー名|ルーム番号>");
+                return;
+            }
+            const asNum = Number(targetArg);
+            if (Number.isInteger(asNum) && String(asNum) === targetArg) {
+                joinBossBattle(player, asNum);
+            } else {
+                const targetPlayer = world.getAllPlayers().find(p => p.name === targetArg);
+                joinBossBattle(player, targetPlayer);
+            }
+            return;
+        }
+
+        // team:<チーム名> 指定でチーム全員を突入させる
+        let bossTypeId = undefined;
+        let teamArg = null;
+        for (const a of args) {
+            if (a.startsWith("team:")) {
+                teamArg = a.slice(5);
+            } else if (!bossTypeId) {
+                bossTypeId = a;
+            }
+        }
+
+        if (teamArg) {
+            const members = Team.getOnlineMembers(teamArg);
+            if (members.length === 0) {
+                player?.sendMessage?.(`§cチーム "${teamArg}" にオンラインのメンバーがいません。`);
+                return;
+            }
+            startBossBattle(members, bossTypeId, { includeTeam: false, teamName: teamArg });
+            return;
+        }
+
+        if (!player || !player.isValid || player.typeId !== "minecraft:player") return;
         startBossBattle(player, bossTypeId);
     }
-})
+});
+
+// ============================================================================
+// 管理者用カスタムコマンド (/cw:bossbattle)
+// ============================================================================
+system.beforeEvents.startup.subscribe((ev) => {
+    ev.customCommandRegistry.registerCommand({
+        name: "cw:bossbattle",
+        description: "ボスバトルを開始する（複数プレイヤーまたはチーム対応）",
+        permissionLevel: CommandPermissionLevel.Admin,
+        optionalParameters: [
+            { name: "boss", type: CustomCommandParamType.String },
+            { name: "players", type: CustomCommandParamType.PlayerSelector }
+        ]
+    }, (origin, boss, players) => {
+        const bossId = boss || undefined;
+        if (players && players.length > 0) {
+            system.run(() => startBossBattle(players, bossId, { includeTeam: false }));
+            return {
+                status: CustomCommandStatus.Success,
+                message: `${players.map(p => p.name).join(", ")} のボスバトルを開始します。`
+            };
+        }
+        const executor = origin.sourceEntity;
+        if (!executor || executor.typeId !== "minecraft:player") {
+            return { status: CustomCommandStatus.Failure, message: "対象プレイヤーを指定するか、プレイヤーから実行してください。" };
+        }
+        system.run(() => startBossBattle(executor, bossId));
+        return { status: CustomCommandStatus.Success, message: "ボスバトルを開始します。" };
+    });
+});
