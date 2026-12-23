@@ -43,6 +43,7 @@ for (const [[x1, z1], [x2, z2]] of arenapos) {
             bossSpawn: { x: startX + 14.5, y: y, z: startZ + 6.5 },
             inUse: false,
             clearing: false,
+            clearTick: 0,
             playerIds: [],
             playerEnterTicks: new Map(),
             hitPlayerIds: new Set(),
@@ -258,10 +259,14 @@ export function startBossBattle(playersOrPlayer, bossTypeId = "minecraft:ravager
         try {
             room.startTick = system.currentTick;
             const boss = iceRealm.getNative().spawnEntity(bossTypeId, room.bossSpawn);
+            if (!boss || !boss.id) {
+                throw new Error("spawnEntity returned invalid entity");
+            }
             room.bossId = boss.id;
         } catch (e) {
             console.warn(`[BattleArena] ボス召喚失敗 (${bossTypeId}): ${e}`);
             broadcastToRoom(room, `§cボス "${bossTypeId}" を召喚できませんでした。`);
+            returnRoomPlayersToLobby(room);
             resetRoom(room, iceRealm.getNative());
         }
     }, 5);
@@ -299,14 +304,41 @@ export function joinBossBattle(player, targetPlayerOrRoomId) {
     return true;
 }
 
+function returnRoomPlayersToLobby(room) {
+    const dim = iceRealm.getNative();
+    for (const p of getRoomOnlinePlayers(room)) {
+        if (iceRealm.isInside(p)) {
+            try { p.teleport(LOBBY_POS, { dimension: dim }); } catch { }
+        }
+    }
+}
+
 /**
- * 2. 定期チェック（5秒ごと）：プレイヤーのエリア外脱出＆ボスのめり込み防止
+ * 2. 定期チェック（5秒ごと）：プレイヤーのエリア外脱出＆ボスのめり込み防止・異常状態リカバリ
  */
 system.runInterval(() => {
     for (const room of rooms) {
-        if (!room.inUse || room.clearing) continue;
-        // 開始直後はディメンション移動中の可能性があるのでチェックしない
-        if (!room.bossId) continue; // ボス召喚待ち中
+        if (!room.inUse) continue;
+
+        // 討伐後の帰還待ちのまま一定時間(15秒)経過した場合は強制リセット
+        if (room.clearing) {
+            if (system.currentTick - (room.clearTick ?? 0) > 300) {
+                returnRoomPlayersToLobby(room);
+                resetRoom(room, iceRealm.getNative());
+            }
+            continue;
+        }
+
+        // ボス召喚待ちのまま一定時間(30秒)経過した場合は異常終了としてリセット
+        if (!room.bossId) {
+            if (system.currentTick - (room.startTick ?? 0) > 600) {
+                broadcastToRoom(room, "§cボスの召喚がタイムアウトしたためバトルを終了しました。");
+                returnRoomPlayersToLobby(room);
+                resetRoom(room, iceRealm.getNative());
+            }
+            continue;
+        }
+
         if (system.currentTick - (room.startTick ?? 0) < 60) continue;
 
         const allPlayers = world.getAllPlayers();
@@ -339,12 +371,19 @@ system.runInterval(() => {
             continue;
         }
 
+        // ボスが消失している（/killやデスポーン等）場合はバトルを終了して解放
+        const boss = world.getEntity?.(room.bossId)
+            ?? iceRealm.getNative().getEntities().find(e => e.id === room.bossId);
+        if (!boss || !boss.isValid) {
+            broadcastToRoom(room, "§eボスが消失したためバトルを終了しました。");
+            returnRoomPlayersToLobby(room);
+            resetRoom(room, iceRealm.getNative());
+            continue;
+        }
+
         // ボスが壁の外に吹き飛んだ場合はルーム中央へ戻す
-        if (room.bossId) {
-            const boss = iceRealm.getNative().getEntities().find(e => e.id === room.bossId);
-            if (boss && boss.isValid && !isInsideRoom(boss.location, room)) {
-                boss.teleport(room.center);
-            }
+        if (!isInsideRoom(boss.location, room)) {
+            boss.teleport(room.center);
         }
     }
 }, 100); // 100tick = 5秒ごとにチェック
@@ -485,6 +524,7 @@ world.afterEvents.entityDie.subscribe((event) => {
     const clearedRoom = rooms.find(r => r.inUse && !r.clearing && r.bossId === deadEntity.id);
     if (clearedRoom) {
         clearedRoom.clearing = true;
+        clearedRoom.clearTick = system.currentTick;
         clearedRoom.bossId = null;
 
         // トドメの一撃も攻撃記録に含める
@@ -588,10 +628,48 @@ function resetRoom(room, _dimension) {
 
     room.inUse = false;
     room.clearing = false;
+    room.clearTick = 0;
     room.playerIds = [];
     room.playerEnterTicks.clear();
     room.hitPlayerIds.clear();
     room.teamName = null;
     room.bossId = null;
     room.startTick = 0;
+}
+
+/**
+ * 6. 管理者・緊急用：特定プレイヤーのバトルを強制解除する
+ */
+export function forceResetPlayerRoom(playerOrNameOrId) {
+    let targetId = null;
+    if (typeof playerOrNameOrId === "string") {
+        const p = world.getAllPlayers().find(pl => pl.name === playerOrNameOrId || pl.id === playerOrNameOrId);
+        targetId = p?.id ?? playerOrNameOrId;
+    } else {
+        targetId = playerOrNameOrId?.id;
+    }
+
+    const room = getPlayerRoom(targetId);
+    if (!room) return 0;
+
+    broadcastToRoom(room, "§e[BattleArena] バトルデータが強制解除されました。");
+    returnRoomPlayersToLobby(room);
+    resetRoom(room, iceRealm.getNative());
+    return 1;
+}
+
+/**
+ * 7. 管理者・緊急用：すべてのバトルルームを強制解除する
+ */
+export function forceResetAllRooms() {
+    const dim = iceRealm.getNative();
+    let count = 0;
+    for (const room of rooms) {
+        if (!room.inUse) continue;
+        broadcastToRoom(room, "§e[BattleArena] バトルデータが強制解除されました。");
+        returnRoomPlayersToLobby(room);
+        resetRoom(room, dim);
+        count++;
+    }
+    return count;
 }
