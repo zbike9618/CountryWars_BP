@@ -42,6 +42,7 @@ for (const [[x1, z1], [x2, z2]] of arenapos) {
             playerSpawn: { x: startX + 14.5, y: y, z: startZ + 22.5 },
             bossSpawn: { x: startX + 14.5, y: y, z: startZ + 6.5 },
             inUse: false,
+            clearing: false,
             playerIds: [],
             hitPlayerIds: new Set(),
             teamName: null,
@@ -297,7 +298,7 @@ export function joinBossBattle(player, targetPlayerOrRoomId) {
  */
 system.runInterval(() => {
     for (const room of rooms) {
-        if (!room.inUse) continue;
+        if (!room.inUse || room.clearing) continue;
         // 開始直後はディメンション移動中の可能性があるのでチェックしない
         if (!room.bossId) continue; // ボス召喚待ち中
         if (system.currentTick - (room.startTick ?? 0) < 60) continue;
@@ -467,8 +468,11 @@ world.afterEvents.entityDie.subscribe((event) => {
     const deadEntity = event.deadEntity;
 
     // ボス撃破
-    const clearedRoom = rooms.find(r => r.inUse && r.bossId === deadEntity.id);
+    const clearedRoom = rooms.find(r => r.inUse && !r.clearing && r.bossId === deadEntity.id);
     if (clearedRoom) {
+        clearedRoom.clearing = true;
+        clearedRoom.bossId = null;
+
         // トドメの一撃も攻撃記録に含める
         const killer = resolveAttackerPlayer(event.damageSource);
         if (killer && clearedRoom.playerIds.includes(killer.id)) {
@@ -486,6 +490,18 @@ world.afterEvents.entityDie.subscribe((event) => {
                     player.sendMessage("§7（※ボスに1回以上攻撃していないため討伐報酬はありません）");
                     continue;
                 }
+
+                // cw:fugeki は初回討伐時のみ cw:key、2回目以降は通常ドロップ（お餅）
+                if (bossTypeId === "cw:fugeki" && !player.hasTag("cw:fugeki_first_cleared")) {
+                    player.addTag("cw:fugeki_first_cleared");
+                    Reward.add(player, {
+                        title: `${bossDisplayName} 初回討伐報酬`,
+                        description: "巫覡を初めて討伐した特別報酬です。",
+                        items: [{ typeId: "cw:key", amount: 1 }]
+                    });
+                    continue;
+                }
+
                 const lootItems = rollBossLootItems(bossTypeId, deadEntity);
                 if (lootItems.length > 0) {
                     Reward.add(player, {
@@ -500,7 +516,9 @@ world.afterEvents.entityDie.subscribe((event) => {
                 const dim = iceRealm.getNative();
                 for (const pid of returnIds) {
                     const p = world.getAllPlayers().find(pl => pl.id === pid);
-                    if (p && p.isValid) p.teleport(LOBBY_POS, { dimension: dim });
+                    if (p && p.isValid && iceRealm.isInside(p)) {
+                        p.teleport(LOBBY_POS, { dimension: dim });
+                    }
                 }
                 resetRoom(clearedRoom, deadEntity.dimension);
             }, 100);
@@ -513,7 +531,7 @@ world.afterEvents.entityDie.subscribe((event) => {
     // プレイヤー敗北
     if (deadEntity.typeId === "minecraft:player") {
         const failedRoom = getPlayerRoom(deadEntity.id);
-        if (failedRoom) {
+        if (failedRoom && !failedRoom.clearing) {
             deadEntity.sendMessage("§c§lYOU DIED... ボスに敗北しました。");
             failedRoom.playerIds = failedRoom.playerIds.filter(id => id !== deadEntity.id);
 
@@ -531,7 +549,7 @@ world.afterEvents.entityDie.subscribe((event) => {
  */
 world.afterEvents.playerLeave.subscribe((event) => {
     const leftRoom = getPlayerRoom(event.playerId);
-    if (leftRoom) {
+    if (leftRoom && !leftRoom.clearing) {
         leftRoom.playerIds = leftRoom.playerIds.filter(id => id !== event.playerId);
         if (leftRoom.playerIds.length === 0) {
             resetRoom(leftRoom, iceRealm.getNative());
@@ -555,6 +573,7 @@ function resetRoom(room, _dimension) {
     }
 
     room.inUse = false;
+    room.clearing = false;
     room.playerIds = [];
     room.hitPlayerIds.clear();
     room.teamName = null;
