@@ -48,19 +48,8 @@
         "probability": 0.02
       },
       "minecraft:physics": {
-        "has_collision": true,
-        "has_gravity": true
-      },
-      "minecraft:movement": {
-        "value": 0.0
-      },
-      "minecraft:movement.basic": {},
-      "minecraft:knockback_resistance": {
-        "value": 1.0
-      },
-      "minecraft:pushable": {
-        "is_pushable": false,
-        "is_pushable_by_piston": false
+        "has_collision": false,
+        "has_gravity": false
       },
       "minecraft:behavior.trade_with_player": {
         "priority": 2,

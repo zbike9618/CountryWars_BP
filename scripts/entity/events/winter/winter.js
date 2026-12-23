@@ -33,7 +33,8 @@ function isHoldingTrenbankaiItem(entity) {
     try {
         const equip = entity.getComponent("minecraft:equippable");
         const mainId = equip?.getEquipment(EquipmentSlot.Mainhand)?.typeId;
-        return isTrenbankaiId(mainId);
+        const offId = equip?.getEquipment(EquipmentSlot.Offhand)?.typeId;
+        return isTrenbankaiId(mainId) || isTrenbankaiId(offId);
     } catch {
         return false;
     }
