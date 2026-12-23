@@ -40,8 +40,9 @@ system.beforeEvents.startup.subscribe((ev) => {
         ]
     }, (origin, name) => {
         const key = Team.normalizeName(name);
-        if (!key || key.includes(".") || key.includes("#") || /\s/.test(key)) {
-            return { status: CustomCommandStatus.Failure, message: "チーム名に空白や記号（. #）は使えません。" };
+        const err = Team.validateName(key);
+        if (err) {
+            return { status: CustomCommandStatus.Failure, message: err };
         }
         if (Team.get(key)) {
             return { status: CustomCommandStatus.Failure, message: `チーム "${key}" はすでに存在します。` };
@@ -293,7 +294,7 @@ async function openInviteRespondForm(player, teamName) {
 async function openCreateTeamForm(player) {
     const form = new ModalFormData()
         .title("§a§lチーム作成")
-        .textField("チーム名（空白・ドット・# は使用不可）", "例: my_team");
+        .textField("チーム名（20文字以内・空白 / . / # / __ は使用不可）", "例: my_team");
 
     const res = await form.show(player);
     if (res.canceled || !res.formValues) {

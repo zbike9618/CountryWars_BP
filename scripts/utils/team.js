@@ -20,6 +20,20 @@ export class Team {
         return String(name ?? "").trim();
     }
 
+    /**
+     * チーム名のバリデーション（Dyproの分割保存キー __part / __count との衝突も防止）
+     * @returns {string | null} エラーメッセージ（問題なければ null）
+     */
+    static validateName(name) {
+        const key = this.normalizeName(name);
+        if (!key) return "チーム名を指定してください。";
+        if (key.length > 20) return "チーム名は20文字以内で指定してください。";
+        if (/\s/.test(key) || key.includes(".") || key.includes("#") || key.includes("__")) {
+            return "チーム名に空白や記号（. # __）は使えません。";
+        }
+        return null;
+    }
+
     static get(name) {
         const key = this.normalizeName(name);
         if (!key) return null;
@@ -59,11 +73,9 @@ export class Team {
 
     static create(name, ownerPlayer = null) {
         const key = this.normalizeName(name);
-        if (!key) {
-            return { ok: false, message: "チーム名を指定してください。" };
-        }
-        if (key.includes(".") || key.includes("#") || /\s/.test(key)) {
-            return { ok: false, message: "チーム名に空白や記号（. #）は使えません。" };
+        const err = this.validateName(key);
+        if (err) {
+            return { ok: false, message: err };
         }
         if (this.get(key)) {
             return { ok: false, message: `チーム "${key}" はすでに存在します。` };

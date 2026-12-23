@@ -44,6 +44,7 @@ for (const [[x1, z1], [x2, z2]] of arenapos) {
             inUse: false,
             clearing: false,
             playerIds: [],
+            playerEnterTicks: new Map(),
             hitPlayerIds: new Set(),
             teamName: null,
             bossId: null,
@@ -215,6 +216,10 @@ export function startBossBattle(playersOrPlayer, bossTypeId = "minecraft:ravager
     }
 
     room.playerIds = entered.map(p => p.id);
+    room.playerEnterTicks.clear();
+    for (const p of entered) {
+        room.playerEnterTicks.set(p.id, system.currentTick);
+    }
 
     const memberNames = entered.map(p => p.name).join(", ");
     const teamLabel = teamName ? ` [チーム: ${teamName}]` : "";
@@ -289,6 +294,7 @@ export function joinBossBattle(player, targetPlayerOrRoomId) {
     }
 
     room.playerIds.push(player.id);
+    room.playerEnterTicks.set(player.id, system.currentTick);
     broadcastToRoom(room, `§a${player.name} が [ルーム #${room.id}] に参加しました！（現在 ${room.playerIds.length}人）`);
     return true;
 }
@@ -308,6 +314,14 @@ system.runInterval(() => {
 
         for (const pid of room.playerIds) {
             const player = allPlayers.find(p => p.id === pid);
+            const joinedAt = room.playerEnterTicks.get(pid) ?? room.startTick ?? 0;
+
+            // ディメンション移動直後（最大20秒）はロード遅延を考慮してエリア外扱いにしない
+            if (player && player.isValid && !iceRealm.isInside(player) && system.currentTick - joinedAt < 400) {
+                remainingIds.push(pid);
+                continue;
+            }
+
             if (!player || !player.isValid || !iceRealm.isInside(player) || !isInsideRoom(player.location, room)) {
                 if (player && player.isValid) {
                     player.sendMessage("§cエリア外に出たためバトルから離脱しました。");
@@ -575,6 +589,7 @@ function resetRoom(room, _dimension) {
     room.inUse = false;
     room.clearing = false;
     room.playerIds = [];
+    room.playerEnterTicks.clear();
     room.hitPlayerIds.clear();
     room.teamName = null;
     room.bossId = null;
