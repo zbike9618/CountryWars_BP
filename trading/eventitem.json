@@ -9,7 +9,7 @@
 							"wants": [
 								{
 									"item": "cw:mochi",
-									"quantity": 10
+									"quantity": 30
 								}
 							],
 							"gives": [
@@ -101,6 +101,29 @@
 							"wants": [
 								{
 									"item": "cw:mochi",
+									"quantity": 5
+								}
+							],
+							"gives": [
+								{
+									"item": "cw:christ_cross",
+									"quantity": 1,
+									"functions": [
+										{
+											"function": "set_lore",
+											"lore": "§fプレイヤーのダメージ以外発動する不死のトーテム"
+										}
+									]
+								}
+							],
+							"trader_exp": 0,
+							"max_uses": -1,
+							"reward_exp": false
+						},
+						{
+							"wants": [
+								{
+									"item": "cw:mochi",
 									"quantity": 30
 								}
 							],
@@ -158,6 +181,29 @@
 										{
 											"function": "set_lore",
 											"lore": "§f後:枯野人"
+										}
+									]
+								}
+							],
+							"trader_exp": 0,
+							"max_uses": -1,
+							"reward_exp": false
+						},
+						{
+							"wants": [
+								{
+									"item": "cw:mochi",
+									"quantity": 15
+								}
+							],
+							"gives": [
+								{
+									"item": "cw:present_box",
+									"quantity": 1,
+									"functions": [
+										{
+											"function": "set_lore",
+											"lore": "§fランダムなプレゼントがもらえる"
 										}
 									]
 								}
