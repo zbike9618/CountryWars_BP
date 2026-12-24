@@ -7,6 +7,7 @@ const playerDatas = new Dypro("player");
 import { blacklist, opWhiteList, creativeWhiteList } from "./import.js";
 import { Ban } from "./ban.js";
 import { PlayerNameIndex } from "../../utils/playerNameIndex.js";
+import { requestLinkCode } from "../../commands/web_link.js";
 
 // 参加の申し込みの persistentId → プレイヤーID（{ id, name }）。スポーンのたびに記録する
 const persistentIndex = new Dypro("playerPersistentId");
@@ -19,9 +20,9 @@ const pendingPersistentIds = new Map();
  * まだ結びついていなければ名前で探す。
  * @param {string} name
  * @param {string | undefined} persistentId
- * @returns {string | null} 断るときの文言
+ * @returns {{ playerId: string, linked: boolean, message: string } | null} linked は persistentId で本人と分かったか、message は断るときの文言
  */
-function findActiveBanMessage(name, persistentId) {
+function findActiveBan(name, persistentId) {
     const linkedId = persistentId ? persistentIndex.get(persistentId)?.id : undefined;
     const playerId = linkedId ?? PlayerNameIndex.resolve(name)?.id;
     if (!playerId) return null;
@@ -29,7 +30,28 @@ function findActiveBanMessage(name, persistentId) {
     const ban = playerDatas.get(playerId)?.ban;
     const now = Date.now();
     if (!ban || !(ban.finishtime > now)) return null;
-    return `BAN: ${ban.reason}\nRemaining: ${Ban.formatDuration(ban.finishtime - now)}`;
+    return {
+        playerId,
+        linked: linkedId !== undefined,
+        message: `BAN: ${ban.reason}\nRemaining: ${Ban.formatDuration(ban.finishtime - now)}`
+    };
+}
+
+/**
+ * BAN の画面に足す、異議の案内（サイトで本人だと確かめるためのコードつき）。
+ * 断ることを最優先にするので、2秒で取れなければ空文字を返す
+ */
+async function appealGuide(name, { playerId, linked }) {
+    try {
+        const { code, minutes } = await Promise.race([
+            requestLinkCode(playerId, name, linked ? "ban" : "name", 2),
+            new Promise((_, reject) => system.runTimeout(() => reject(new Error("時間切れ")), 40))
+        ]);
+        return `\n\n異議はこちら: www.gozakura.org/support\nコード: ${code}（${minutes}分有効・人に教えないでください）`;
+    } catch (e) {
+        console.warn(`[ban] 異議の案内のコードを取れませんでした: ${e}`);
+        return "";
+    }
 }
 
 /** @param {admin.AsyncPlayerJoinBeforeEvent} ev */
@@ -65,10 +87,10 @@ async function onAsyncPlayerJoin(ev) {
             return;
         }
 
-        const message = findActiveBanMessage(name, ev.persistentId);
-        if (message) {
+        const ban = findActiveBan(name, ev.persistentId);
+        if (ban) {
             pendingPersistentIds.delete(key);
-            rejectJoin(ev, message);
+            rejectJoin(ev, ban.message + await appealGuide(name, ban));
             console.warn(`[ban] 参加を断りました: ${name}`);
         }
     } catch (e) {
