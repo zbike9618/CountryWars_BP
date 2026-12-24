@@ -10,7 +10,8 @@ export class Help {
         const form = new ActionFormData()
         form.title({ translate: "cw.help.title" })
         form.button({ translate: "cw.help.howtoplay" })
-        form.button({ translate: "cw.help.rules" })
+        // リソースパックに cw.help.rules の文言が無い（コメントになっている）ので、文字を直接書く
+        form.button({ text: "ルール" })
         form.button({ translate: "cw.help.commands" })
         const res = await form.show(player)
         if (res.canceled) return;
@@ -66,6 +67,48 @@ async function showhowtoplayHelp(player, command) {
 
 
 
+
+// サーバールール（公式サイト https://www.gozakura.org/guide/rules と同じ内容。サイトを直したらここも直す）
+const RULES_TEXT = [
+    "§l§e紛争・揉め事について§r",
+    "・まずは当事者同士で話し合ってください。話し合えない場合や悪質な場合は、運営が仲裁・裁定します",
+    "・意味もなく運営を呼ぶと、重い処罰になることがあります",
+    "・チャットはすべて記録されています。合意などはチャットで行うことをおすすめします",
+    "・荒野は誰のものでもないので、自由に建築・破壊ができます",
+    "",
+    "§l§c禁止事項§r",
+    "・プレイヤーキル（PK）、煽り",
+    "・他人の領地のブロックの破壊",
+    "・いたずら・嫌がらせ、窃盗",
+    "・建築物に水や溶岩を流すなどのいたずら",
+    "・他人の領土のモブを殺したり動かしたりすること",
+    "",
+    "§l§6戦争中の特例§r",
+    "・宣戦布告・侵略中に限り、敵国プレイヤーのキルとコアの破壊ができます（ブロックの破壊は禁止）",
+    "・干渉できるのは、実行国・相手国・双方の同盟国だけです（友好国はできません）",
+    "",
+    "§l§4不正（BAN などの対象）§r",
+    "・アイテム増殖などの悪質なバグの利用",
+    "・エンドやネザーに拠点・倉庫・装置・トラップを作ること",
+    "・初期リス周辺のチャンクを買って、ほかの人を出られなくすること",
+    "・チート（不正 MOD・外部ツール・不正クライアント）",
+    "・X-ray や暗視など、有利になるリソースパック",
+    "・コアを動かす、ブロックで囲んで壊せなくするなどの工作",
+    "",
+    "§7詳しくは公式サイトの「サーバールール」をご覧ください",
+    "§7https://www.gozakura.org/guide/rules",
+].join("\n");
+
+async function show_rules(player) {
+    const form = new ActionFormData()
+    form.title({ text: "ルール" })
+    form.body({ text: RULES_TEXT })
+    form.button({ translate: "cw.form.redo" })
+    const res = await form.show(player)
+    if (res.canceled || res.selection === 0) {
+        Help.mainForm(player)
+    }
+}
 
 async function show_commands(player) {
     const form = new ActionFormData()

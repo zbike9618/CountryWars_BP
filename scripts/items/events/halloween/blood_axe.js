@@ -157,7 +157,7 @@ world.afterEvents.entityHitEntity.subscribe((ev) => {
         const dz = target.location.z - attacker.location.z;
         const dist = Math.hypot(dx, dz) || 1;
         try {
-            target.applyKnockback(dx / dist, dz / dist, 1.8, 0.6);
+            target.applyKnockback({ x: (dx / dist) * 1.8, z: (dz / dist) * 1.8 }, 0.6);
         } catch { }
 
         // 3. 相手の装備の多くの耐久値を削る (プレイヤー対象)

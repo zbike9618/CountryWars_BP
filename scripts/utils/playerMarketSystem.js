@@ -229,6 +229,63 @@ export class playerMarketSystem {
         });
     }
     /**
+     * 出品の中身から、渡すアイテムを作る（1スタックずつ）
+     * @param {Object} itemData
+     * @returns {server.ItemStack[]}
+     */
+    static buildStacks(itemData) {
+        const AmountMax = new server.ItemStack(itemData.itemId).maxAmount;
+        const sizes = [];
+        const count = Math.floor(itemData.amount / AmountMax);
+        for (let i = 0; i < count; i++) sizes.push(AmountMax);
+        const result = itemData.amount - (count * AmountMax);
+        if (result != 0) sizes.push(result);
+        return sizes.map(size => {
+            const item = new server.ItemStack(itemData.itemId, size);
+            if (itemData.lore) {
+                item.setLore(itemData.lore.split("\n"));
+            }
+            if (itemData.enchants) {
+                const comp = item.getComponent("minecraft:enchantable");
+                for (const enchantment of itemData.enchants) {
+                    const type = server.EnchantmentTypes.get(enchantment.id);
+                    if (type) comp.addEnchantment({ type: type, level: enchantment.level });
+                }
+            }
+            if (itemData.durability) {
+                const durComp = item.getComponent("minecraft:durability");
+                if (durComp) durComp.damage = itemData.durability;
+            }
+            return item;
+        });
+    }
+    /**
+     * 持ち物に入る分は持ち物へ、入らない分は足元に落とす。
+     * 落とすほうを先にして、落とせなければ落とした分を消してから例外を投げる（何も渡していない状態に戻す）
+     * @param {server.Player} player
+     * @param {server.Container} inv
+     * @param {server.ItemStack[]} stacks
+     */
+    static giveStacks(player, inv, stacks) {
+        const fit = Math.min(stacks.length, inv.emptySlotsCount);
+        const spawned = [];
+        try {
+            for (const item of stacks.slice(fit)) {
+                const ent = player.dimension.spawnItem(item, player.location);
+                spawned.push(ent);
+                ent.clearVelocity();
+            }
+        } catch (e) {
+            for (const ent of spawned) {
+                try { ent.remove(); } catch { }
+            }
+            throw e;
+        }
+        for (const item of stacks.slice(0, fit)) {
+            inv.addItem(item);
+        }
+    }
+    /**
      * 
      * @param {server.Player} player 
      * @param {{ page: number, slot: number, data: Object }} ref 画面で選んだ出品
@@ -282,66 +339,47 @@ export class playerMarketSystem {
         const comp = player.getComponent("minecraft:inventory");
         const inv = comp.container;
 
-
-        if (amount != 0) {
-            const tempItem = new server.ItemStack(itemId);
-            const AmountMax = tempItem.maxAmount;
-            const count = Math.floor(amount / AmountMax);
-            for (let i = 0; i < count; i++) {
-                const item = new server.ItemStack(itemId, AmountMax)
-                if (itemData.lore) {
-                    const lore = itemData.lore.split("\n")
-                    item.setLore(lore)
-                }
-                if (itemData.enchants) {
-                    const comp = item.getComponent("minecraft:enchantable")
-                    const enchantments = itemData.enchants
-                    for (const enchantment of enchantments) {
-                        const type = server.EnchantmentTypes.get(enchantment.id);
-                        if (type) comp.addEnchantment({ type: type, level: enchantment.level })
-                    }
-                }
-                if (itemData.durability) {
-                    const durComp = item.getComponent("minecraft:durability");
-                    if (durComp) durComp.damage = itemData.durability;
-                }
-                if (inv.emptySlotsCount == 0) {
-                    const ent = player.dimension.spawnItem(item, player.location)
-                    ent.clearVelocity()
-                } else {
-                    inv.addItem(item)
-                }
-            }
-            const result = amount - (count * AmountMax)
-            if (result != 0) {
-
-                const item = new server.ItemStack(itemId, result)
-                if (itemData.lore) {
-                    const lore = itemData.lore.split("\n")
-                    item.setLore(lore)
-                }
-                if (itemData.enchants) {
-                    const comp = item.getComponent("minecraft:enchantable")
-                    const enchantments = itemData.enchants
-                    for (const enchantment of enchantments) {
-                        const type = server.EnchantmentTypes.get(enchantment.id);
-                        if (type) comp.addEnchantment({ type: type, level: enchantment.level })
-                    }
-                }
-                if (itemData.durability) {
-                    const durComp = item.getComponent("minecraft:durability");
-                    if (durComp) durComp.damage = itemData.durability;
-                }
-                if (inv.emptySlotsCount == 0) {
-                    const ent = player.dimension.spawnItem(item, player.location)
-                    ent.clearVelocity()
-                } else {
-                    inv.addItem(item)
-                }
-            }
+        // 渡すアイテムを先に作る。作れなければ、何も変えずに終わる
+        let stacks;
+        try {
+            stacks = amount != 0 ? this.buildStacks(itemData) : [];
+        } catch (e) {
+            console.warn(`[CountryWars] playermarket: 商品を作れませんでした ${itemId}: ${e}`);
+            player.sendMessage("§cこの商品は受け取れないため、購入できませんでした。");
+            return;
         }
 
+        // 渡す直前に、出品がまだ同じでお金が足りるかを確かめる
+        const latest = (marketDatas.get(`${page}`) || [])[slot];
+        if (!latest || JSON.stringify(latest) !== JSON.stringify(itemData)) {
+            player.sendMessage("§cこの商品は、もう売れたか、出品者が内容を変えました。もう一度マーケットを開いてください。");
+            return;
+        }
+        if (Util.getMoney(player) < totalToPay) {
+            player.sendMessage({ translate: "cw.form.nomoney" });
+            return;
+        }
+
+        // 先に代金を引いて出品を消し、そのあとで渡す
         Util.addMoney(player, -totalToPay);
+        marketData.splice(slot, 1);
+        marketDatas.set(`${page}`, marketData);
+        try {
+            this.giveStacks(player, inv, stacks);
+        } catch (e) {
+            // 渡せなかったので元に戻す（所得税がかからないよう、残高は直接戻す）
+            console.warn(`[CountryWars] playermarket: アイテムを渡せなかったので購入を取り消しました ${itemId}: ${e}`);
+            const buyer = playerDatas.get(player.id);
+            if (buyer) {
+                buyer.money += totalToPay;
+                playerDatas.set(player.id, buyer);
+            }
+            const back = marketDatas.get(`${page}`) || [];
+            back.splice(slot, 0, itemData);
+            marketDatas.set(`${page}`, back);
+            player.sendMessage("§cアイテムを渡せなかったため、購入を取り消しました（お金は戻しました）。持ち物を空けるか、場所を変えてからもう一度お試しください。");
+            return;
+        }
 
         // 消費税を国庫へ
         if (countryId && taxAmount > 0) {
@@ -374,8 +412,6 @@ export class playerMarketSystem {
         if (sellerEntity) {
             sellerEntity.sendMessage({ translate: "cw.playermarket.sold.notify", with: [itemId, `${amount}`, `${currentPrice}`, player.name] });
         }
-        marketData.splice(slot, 1);
-        marketDatas.set(`${page}`, marketData);
     }
     /**
      * 出品の一覧を開く。全ページの出品を並べ替えてから、45件ずつ見せる
