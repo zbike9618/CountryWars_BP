@@ -39,5 +39,7 @@ export default {
     // 連勝している国を倒した（その国が敗北した）時に適用される最大倍率（例: 10連勝の国を倒すと最大10倍）
     maxWinStreakLoseMultiplier: 10.0,
     // 連勝ボーナスがカンストする最大連勝数
-    maxWinStreakBonusCount: 10
+    maxWinStreakBonusCount: 10,
+    // 1チャンクに存在できる、同じ種類のモブの数（超えた分は警告の後に消える）
+    mobChunkLimit: 50
 };
