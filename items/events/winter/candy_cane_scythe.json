@@ -14,6 +14,10 @@
       "minecraft:hand_equipped": true,
       "minecraft:icon": "candy_cane_scythe",
       "minecraft:damage": 6,
+      "minecraft:enchantable": {
+        "value": 10,
+        "slot": "flintsteel"
+      },
       "minecraft:durability": {
         "max_durability": 1900
       },

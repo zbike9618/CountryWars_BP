@@ -12,6 +12,10 @@
       "minecraft:allow_off_hand": true,
       "minecraft:glint": true,
       "minecraft:icon": "yata_mirror",
+      "minecraft:enchantable": {
+        "value": 10,
+        "slot": "flintsteel"
+      },
       "minecraft:durability": {
         "max_durability": 640
       },
