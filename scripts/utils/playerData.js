@@ -129,6 +129,8 @@ export class ShortPlayerData {
 // 常に全プレイヤーに体力増強（体力上限40）エフェクトを付与し続ける処理
 system.runInterval(() => {
     for (const player of world.getAllPlayers()) {
+        // 死亡画面の人は飛ばす。体力0の人を満タンにすると、復活できずダメージも通らない状態になる
+        if (!(player.getComponent("minecraft:health")?.currentValue > 0)) continue;
         const effect = player.getEffect("health_boost");
         // エフェクトが存在しないか、残り時間が少ないか、レベルが足りない場合に掛け直す
         if (!effect || effect.duration < 200 || effect.amplifier < 4) {
@@ -136,7 +138,7 @@ system.runInterval(() => {
             // エフェクト付与の直後に最大体力が反映されるため、少し遅らせて全回復させる
             system.runTimeout(() => {
                 const health = player.getComponent("minecraft:health");
-                if (health) {
+                if (health?.currentValue > 0) {
                     health.resetToMaxValue();
                 }
             }, 2);
