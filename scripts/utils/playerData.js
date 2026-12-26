@@ -126,22 +126,32 @@ export class ShortPlayerData {
     }
 }
 
+// 体力増強が付いているときの体力 (playerId -> 体力)。参加・復活のたびに消す
+const boostedHealth = new Map();
+world.afterEvents.playerSpawn.subscribe(({ player }) => boostedHealth.delete(player.id));
+
 // 常に全プレイヤーに体力増強（体力上限40）エフェクトを付与し続ける処理
 system.runInterval(() => {
     for (const player of world.getAllPlayers()) {
+        const health = player.getComponent("minecraft:health");
         // 死亡画面の人は飛ばす。体力0の人を満タンにすると、復活できずダメージも通らない状態になる
-        if (!(player.getComponent("minecraft:health")?.currentValue > 0)) continue;
+        if (!(health?.currentValue > 0)) continue;
         const effect = player.getEffect("health_boost");
         // エフェクトが存在しないか、残り時間が少ないか、レベルが足りない場合に掛け直す
-        if (!effect || effect.duration < 200 || effect.amplifier < 4) {
-            player.addEffect("health_boost", 20000000, { amplifier: 4, showParticles: false });
-            // エフェクト付与の直後に最大体力が反映されるため、少し遅らせて全回復させる
-            system.runTimeout(() => {
-                const health = player.getComponent("minecraft:health");
-                if (health?.currentValue > 0) {
-                    health.resetToMaxValue();
-                }
-            }, 2);
+        if (effect && effect.duration >= 200 && effect.amplifier >= 4) {
+            boostedHealth.set(player.id, health.currentValue);
+            continue;
         }
+        // 参加・復活の直後は満タンにする。牛乳などで消えたときは回復させず、上限が下がって減ったぶんだけ戻す
+        const before = boostedHealth.get(player.id);
+        const lost = health.currentValue < health.effectiveMax ? 0 : before - health.currentValue;
+        player.addEffect("health_boost", 20000000, { amplifier: 4, showParticles: false });
+        // エフェクト付与の直後に最大体力が反映されるため、少し遅らせて体力を戻す
+        system.runTimeout(() => {
+            const health = player.getComponent("minecraft:health");
+            if (!(health?.currentValue > 0)) return;
+            if (before === undefined) health.resetToMaxValue();
+            else if (lost > 0) health.setCurrentValue(Math.min(health.effectiveMax, health.currentValue + lost));
+        }, 2);
     }
-}, 20); // 5秒に1回チェック
+}, 20); // 1秒に1回チェック
