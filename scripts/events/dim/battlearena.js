@@ -574,7 +574,7 @@ world.afterEvents.entityDie.subscribe((event) => {
                         p.teleport(LOBBY_POS, { dimension: dim });
                     }
                 }
-                resetRoom(clearedRoom, deadEntity.dimension);
+                resetRoom(clearedRoom, dim);
             }, 100);
         } else {
             resetRoom(clearedRoom, deadEntity.dimension);
