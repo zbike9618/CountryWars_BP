@@ -14,6 +14,10 @@
       "minecraft:hand_equipped": true,
       "minecraft:icon": "dear_horn_lance",
       "minecraft:damage": 6,
+      "minecraft:enchantable": {
+        "value": 10,
+        "slot": "flintsteel"
+      },
       "minecraft:durability": {
         "max_durability": 2000
       },
