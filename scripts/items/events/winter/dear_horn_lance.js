@@ -39,6 +39,8 @@ const IGNORED_TARGET_TYPES = new Set([
     "minecraft:xp_orb",
     "minecraft:arrow",
     "minecraft:armor_stand",
+    "minecraft:npc",
+    "cw:event_trader",
     "cw:projectile",
     "cw:tank",
     "cw:airboard",
@@ -166,14 +168,13 @@ function isValidTarget(player, target) {
     if (tid === "minecraft:player") {
         const gm = String(target.getGameMode?.() ?? "").toLowerCase();
         if (gm === "creative" || gm === "spectator") return false;
-        try {
-            if (!Chunk.checkPermission(player, target.location, "attackPlayer")) return false;
-        } catch { }
-    } else {
-        try {
-            if (!Chunk.checkPermission(player, target.location, "attackEntity")) return false;
-        } catch { }
     }
+
+    try {
+        const chunkId = Chunk.positionToChunkId(target.location, target.dimension.id);
+        const permType = tid === "minecraft:player" ? "attack_player" : "attack_entity";
+        if (!Chunk.checkPermission(player, chunkId, permType).allowed) return false;
+    } catch { }
     return true;
 }
 
