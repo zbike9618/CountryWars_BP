@@ -166,25 +166,93 @@ async function recieve(player) {
     }
 }
 
+const SEARCH_LIMIT = 20; // 検索結果に並べる人数
+
+/**
+ * 送信先を選ぶ。オフラインの人は人数が多いので、最初は並べずに名前で検索してもらう
+ * @param {server.Player} player
+ */
 async function send(player) {
-    const players = Util.getAllPlayerIdsSorted()//.filter(p => p != player.id)
-    const playersname = players.map(player => playerDatas.get(player)?.name || "Unknown")
-    if (players.length == 0) {
-        const form = new MessageFormData()
-        form.title({ translate: "cw.messagebox.send" })
-        form.body({ translate: "cw.form.noplayers" })
-        form.button1({ translate: "cw.form.redo" })
-        form.button2({ translate: "cw.form.cancel" })
-        const res = await form.show(player)
-        if (res.canceled) return;
-        if (res.selection == 0) {
-            openmessagebox(player)
-        }
+    const targets = world.getAllPlayers()
+        .map(p => ({ id: p.id, name: p.name }))
+        .sort((a, b) => Util.compareStrings(a.name, b.name));
+    const form = new ActionFormData()
+    form.title({ translate: "cw.messagebox.send" })
+    form.body("送信先を選んでください。オフラインの人には、名前で検索して送れます。")
+    form.button("名前で検索（オフラインの人も）")
+    for (const target of targets) form.button(target.name)
+    const res = await form.show(player)
+    if (res.canceled) return;
+    if (res.selection == 0) {
+        searchTarget(player)
+    } else {
+        writeMessage(player, targets[res.selection - 1])
+    }
+}
+
+async function searchTarget(player) {
+    const input = new ModalFormData()
+    input.title({ translate: "cw.messagebox.send" })
+    input.textField("プレイヤー名（一部だけでも検索できます）", "名前")
+    const inputRes = await input.show(player)
+    if (inputRes.canceled) return;
+    const query = inputRes.formValues[0].trim()
+    if (query === "") {
+        send(player)
         return;
     }
+    const found = await findPlayers(query)
+    if (!player.isValid) return;
+
+    const targets = found.slice(0, SEARCH_LIMIT)
+    const form = new ActionFormData()
+    form.title({ translate: "cw.messagebox.send" })
+    if (found.length == 0) {
+        form.body("見つかりませんでした。")
+    } else if (found.length > SEARCH_LIMIT) {
+        form.body(`${found.length}人見つかりました。${SEARCH_LIMIT}人だけ表示しています。いない場合は、名前をもっと長く入れてください。`)
+    } else {
+        form.body(`${found.length}人見つかりました。`)
+    }
+    form.button("検索し直す")
+    for (const target of targets) form.button(target.name)
+    const res = await form.show(player)
+    if (res.canceled) return;
+    if (res.selection == 0) {
+        searchTarget(player)
+    } else {
+        writeMessage(player, targets[res.selection - 1])
+    }
+}
+
+/**
+ * 名前の一部が合うプレイヤーを探す。全員分を一度に読むとサーバーが止まるので、runJob で少しずつ読む
+ * @param {string} query
+ * @returns {Promise<{id: string, name: string}[]>} 名前の短い順（完全に同じ名前が必ず先頭に来る）
+ */
+function findPlayers(query) {
+    const lower = query.toLowerCase()
+    return new Promise(resolve => {
+        system.runJob((function* () {
+            const found = []
+            for (const id of playerDatas.idList) {
+                const name = playerDatas.get(id)?.name
+                if (name?.toLowerCase().includes(lower)) found.push({ id, name })
+                yield;
+            }
+            resolve(found.sort((a, b) => a.name.length - b.name.length || Util.compareStrings(a.name, b.name)))
+        })())
+    })
+}
+
+/**
+ * @param {server.Player} player
+ * @param {{id: string, name: string}} target 送信先
+ */
+async function writeMessage(player, target) {
     const form = new ModalFormData()
     form.title({ translate: "cw.messagebox.send" })
-    form.dropdown({ translate: "cw.form.playerchoise" }, playersname)
+    form.label(`送信先: ${target.name}`)
     // 文字制限突破のため、メッセージを複数行に分割して入力可能にする
     form.textField({ translate: "cw.messagebox.send.message" }, "メッセージ (1行目)")
     form.textField("メッセージ (2行目)", "追加行 (任意)")
@@ -192,15 +260,14 @@ async function send(player) {
     const res = await form.show(player)
     if (res.canceled) return;
     // 空でない行だけ結合して1つのメッセージにする
-    const messageLines = res.formValues.slice(1)
+    const messageLines = res.formValues
         .filter(v => v && v.trim() !== "")
         .map(v => v.replace(/\\n/g, "\n")); // \nと入力しても改行になる
     if (messageLines.length === 0) return;
     const combinedMessage = messageLines.join("\n");
-    const playerId = players[res.formValues[0]];
+    const playerId = target.id;
     const message = { player: player.id, message: combinedMessage };
-    const targetName = playerDatas.get(playerId)?.name || "Unknown";
-    player.sendMessage({ translate: "cw.messagebox.send.success", with: [targetName] });
+    player.sendMessage({ translate: "cw.messagebox.send.success", with: [target.name] });
     const data = `
         const playerData = new ShortPlayerData("${playerId}");
         const messageArray = playerData.get("message") || [];
