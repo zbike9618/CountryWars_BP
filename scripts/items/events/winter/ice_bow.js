@@ -15,7 +15,7 @@ const SHATTER_SPLASH_DAMAGE = 8;       // 凍結砕氷の周囲冷気ダメー�
 const SHATTER_SPLASH_RADIUS = 3.2;     // 凍結砕氷の範囲半径
 
 // 状態管理Map（リーク防止のため退出・死亡・消滅時に削除）
-const drawStateMap = new Map();        // playerId -> { startTick: number, hadAmmo: boolean }
+const drawStateMap = new Map();        // playerId -> { startTick: number, hadAmmo: boolean, offhandArrows: number }
 const pendingReleaseMap = new Map();   // playerId -> { tick: number, fullCharge: boolean, isVolleyMain: boolean, powerBonus: number, noPickup: boolean }
 const volleyCooldownMap = new Map();   // playerId -> endTick
 const iceArrowMap = new Map();         // arrowEntityId -> { shooterId: string, fullCharge: boolean, isVolleyMain: boolean, isVolleySide: boolean, powerBonus: number, noPickup: boolean, spawnTick: number }
@@ -70,6 +70,16 @@ function hasArrowOrCreative(player) {
         }
     } catch { }
     return false;
+}
+
+/**
+ * オフハンドに持っている矢の本数
+ * @param {import("@minecraft/server").Player} player
+ * @returns {number}
+ */
+function getOffhandArrowCount(player) {
+    const offhand = player.getComponent("minecraft:equippable")?.getEquipment(EquipmentSlot.Offhand);
+    return offhand?.typeId === "minecraft:arrow" ? offhand.amount : 0;
 }
 
 /**
@@ -305,7 +315,8 @@ world.afterEvents.itemStartUse.subscribe((ev) => {
     const hadAmmo = hasArrowOrCreative(player);
     drawStateMap.set(player.id, {
         startTick: system.currentTick,
-        hadAmmo
+        hadAmmo,
+        offhandArrows: getOffhandArrowCount(player)
     });
 
     if (hadAmmo) {
@@ -338,12 +349,12 @@ world.afterEvents.itemReleaseUse.subscribe((ev) => {
     const { powerBonus, hasInfinity } = getBowEnchantInfo(currentItem);
     const creative = isCreativeMode(player);
 
-    // 無限エンチャント対応: 消費された矢を1本返却し、放たれた矢は回収不可にする
-    let noPickup = creative;
-    if (!creative && hasInfinity && inv) {
+    // 無限エンチャント対応: 放たれた矢は回収不可にする。
+    // 持ち物の矢は無限ならエンジンが消費しない（返すと増殖する）。オフハンドの矢だけは消費されるので、減ったときだけ返す
+    const noPickup = creative || hasInfinity;
+    if (!creative && hasInfinity && inv && getOffhandArrowCount(player) < drawState.offhandArrows) {
         try {
             inv.addItem(new ItemStack("minecraft:arrow", 1));
-            noPickup = true;
         } catch { }
     }
 
