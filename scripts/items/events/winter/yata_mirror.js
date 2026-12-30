@@ -87,41 +87,51 @@ const EFFECT_NAME_JA = {
 };
 
 /**
- * ターゲットに付与されているエフェクトを1つ打ち消す（有利バフを最優先、八咫鏡自身の盲目・鈍足は除外）
+ * ターゲットに付与されている有利バフ1つの残り効果時間を50%削る
  * @param {import("@minecraft/server").Player} shooter
  * @param {import("@minecraft/server").Entity} target
- * @returns {boolean} 1つ消去できたか
+ * @returns {boolean} 1つ短縮できたか
  */
-function dispelOneTargetEffect(shooter, target) {
+function halveOneTargetBuffDuration(shooter, target) {
     try {
         const effects = target.getEffects?.();
         if (!effects || effects.length === 0) return false;
 
         const normalize = (id) => String(id ?? "").replace(/^minecraft:/, "");
 
-        // 1. 有利バフがあればその中からランダムに1つ選択
-        const positivePool = effects.filter((e) => POSITIVE_EFFECT_IDS.has(normalize(e.typeId)));
-        // 2. 有利バフが無い場合は、八咫鏡が付与する盲目・鈍足以外のエフェクトから1つ選択
-        const fallbackPool = effects.filter((e) => {
-            const shortId = normalize(e.typeId);
-            return shortId !== "blindness" && shortId !== "slowness";
-        });
+        // 有利バフかつ有限時間(duration > 1)のものからランダムに1つ選択
+        const positivePool = effects.filter((e) => POSITIVE_EFFECT_IDS.has(normalize(e.typeId)) && e.duration > 1);
+        if (positivePool.length === 0) return false;
 
-        const pool = positivePool.length > 0 ? positivePool : fallbackPool;
-        if (pool.length === 0) return false;
+        const chosen = positivePool[Math.floor(Math.random() * positivePool.length)];
+        const effTypeId = chosen.typeId;
+        const shortId = normalize(effTypeId);
+        const oldDuration = chosen.duration;
+        const amp = chosen.amplifier;
+        const newDuration = Math.max(1, Math.floor(oldDuration * 0.5));
 
-        const chosen = pool[Math.floor(Math.random() * pool.length)];
-        const shortId = normalize(chosen.typeId);
-        target.removeEffect(chosen.typeId);
+        const hpComp = shortId === "health_boost" ? target.getComponent("minecraft:health") : null;
+        const savedHp = hpComp?.currentValue;
+
+        target.removeEffect(effTypeId);
+        target.addEffect(effTypeId, newDuration, { amplifier: amp, showParticles: true });
+
+        if (hpComp && savedHp !== undefined) {
+            try {
+                hpComp.setCurrentValue(Math.min(hpComp.effectiveMax, savedHp));
+            } catch { }
+        }
 
         const label = EFFECT_NAME_JA[shortId] ?? chosen.displayName ?? shortId;
+        const oldSec = (oldDuration / 20).toFixed(1);
+        const newSec = (newDuration / 20).toFixed(1);
         const tCenter = { x: target.location.x, y: target.location.y + 1.0, z: target.location.z };
         target.dimension.spawnParticle("minecraft:totem_particle", tCenter);
         target.dimension.playSound("block.beacon.deactivate", tCenter, { volume: 0.9, pitch: 1.55 });
 
-        shooter.onScreenDisplay?.setActionBar(`§e☀ 八咫鏡の光で相手の §b[${label}] §eを打ち消した！`);
+        shooter.onScreenDisplay?.setActionBar(`§e☀ 八咫鏡の光で相手の §b[${label}] §eの時間を50%削った！ §7(${oldSec}s → ${newSec}s)`);
         if (target.typeId === "minecraft:player") {
-            target.onScreenDisplay?.setActionBar(`§c☀ 八咫鏡の光により §b[${label}] §cが消去された！`);
+            target.onScreenDisplay?.setActionBar(`§c☀ 八咫鏡の光により §b[${label}] §cの時間が半減された！ §7(${oldSec}s → ${newSec}s)`);
         }
         return true;
     } catch {
@@ -269,26 +279,7 @@ function traceSolarBeam(dim, start, dir) {
 }
 
 // ----------------------------------------------------
-// 1. パッシブ【神鏡の浄光】: 手持ち/オフハンド所持中に暗闇・盲目を自動浄化
-// ----------------------------------------------------
-system.runInterval(() => {
-    for (const player of world.getAllPlayers()) {
-        if (!player || !player.isValid) continue;
-        try {
-            const equip = player.getComponent("minecraft:equippable");
-            if (!equip) continue;
-            const main = equip.getEquipment(EquipmentSlot.Mainhand);
-            const off = equip.getEquipment(EquipmentSlot.Offhand);
-            if (main?.typeId !== YATA_MIRROR_ID && off?.typeId !== YATA_MIRROR_ID) continue;
-
-            if (player.getEffect("darkness")) player.removeEffect("darkness");
-            if (player.getEffect("blindness")) player.removeEffect("blindness");
-        } catch { }
-    }
-}, 15);
-
-// ----------------------------------------------------
-// 2. 右クリック発動: 【天岩戸の太陽照射】
+// 1. 右クリック発動: 【天岩戸の太陽照射】
 // ----------------------------------------------------
 world.afterEvents.itemUse.subscribe(async (ev) => {
     const player = ev.source;
@@ -304,8 +295,8 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
     const resonance = hasThreeSacredTreasures(player);
     // 11tick間隔でダメージ判定することで被弾無敵(10tick)に吸われず全段フルヒットする
     const totalTicks = resonance ? 45 : 34;
-    // 1回の発動につき対象1体あたりエフェクトを1つだけ消去する管理Set
-    const dispelledTargetIds = new Set();
+    // 1回の発動につき対象1体あたり有利バフ1つの効果時間を50%削る管理Set
+    const halvedBuffTargetIds = new Set();
 
     if (!isCreativeMode(player)) {
         try {
@@ -318,10 +309,7 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
     }
 
     try {
-        // 自身の闇・呪い系デバフ浄化 + 暗視付与
-        for (const debuff of ["darkness", "blindness", "wither", "weakness"]) {
-            if (player.getEffect(debuff)) player.removeEffect(debuff);
-        }
+        // 暗視付与
         player.addEffect("night_vision", 160, { amplifier: 0, showParticles: false });
 
         const origin = player.location;
@@ -344,8 +332,8 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
             if (!isValidLaserTarget(player, target)) continue;
             if (!isUndeadEntity(target)) continue;
 
-            if (!dispelledTargetIds.has(target.id) && dispelOneTargetEffect(player, target)) {
-                dispelledTargetIds.add(target.id);
+            if (!halvedBuffTargetIds.has(target.id) && halveOneTargetBuffDuration(player, target)) {
+                halvedBuffTargetIds.add(target.id);
             }
 
             target.applyDamage(PURIFY_HALO_DAMAGE, {
@@ -438,8 +426,8 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
                         const dmg = undead ? LASER_UNDEAD_DAMAGE : LASER_PULSE_DAMAGE;
 
                         try {
-                            if (!dispelledTargetIds.has(target.id) && dispelOneTargetEffect(player, target)) {
-                                dispelledTargetIds.add(target.id);
+                            if (!halvedBuffTargetIds.has(target.id) && halveOneTargetBuffDuration(player, target)) {
+                                halvedBuffTargetIds.add(target.id);
                             }
 
                             target.applyDamage(dmg, {
@@ -470,7 +458,7 @@ world.afterEvents.itemUse.subscribe(async (ev) => {
 });
 
 // ----------------------------------------------------
-// 3. 退出・死亡時のクリーンアップ
+// 2. 退出・死亡時のクリーンアップ
 // ----------------------------------------------------
 world.afterEvents.playerLeave.subscribe((ev) => {
     activeLaserPlayers.delete(ev.playerId);

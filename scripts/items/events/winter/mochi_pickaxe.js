@@ -2,15 +2,12 @@ import { world, system, ItemStack } from "@minecraft/server";
 import { Lore } from "../../../utils/Lore.js";
 import { Chunk } from "../../../utils/chunk.js";
 import { Util } from "../../../utils/util.js";
-import { JOB_CONFIG } from "../../../config/jobs_config.js";
 
 const MOCHI_PICKAXE_ID = "cw:mochi_pickaxe";
 const MODE_LORE_KEY = "採掘モード";
 const MODE_3X3_LABEL = "§6杵つき3×3範囲採掘";
 const MODE_SMELT_LABEL = "§c焼き餅・自動精錬";
 const TOGGLE_DEBOUNCE_TICKS = 6;
-// 3×3追加破壊分の職業報酬倍率（中央1ブロックは通常どおり jobs.js で計算）
-const EXTRA_JOB_REWARD_MULTIPLIER = 0.3;
 
 // プレイヤーごとのモード切替連打防止 (playerId -> lastTick)
 const lastToggleTickMap = new Map();
@@ -241,46 +238,6 @@ function get3x3NeighborOffsets(player) {
 }
 
 /**
- * 3×3追加破壊ブロック分の職業（鉱夫・ネザー採掘者）報酬を加算
- * @param {import("@minecraft/server").Player} player
- * @param {string[]} brokenIds
- * @param {boolean} hasSilkTouch
- */
-function awardExtraJobMoney(player, brokenIds, hasSilkTouch) {
-    if (!brokenIds.length) return;
-
-    for (const jobId of ["miner", "netherdigger"]) {
-        if (!player.hasTag(`job:${jobId}`)) continue;
-        if (jobId === "miner" && hasSilkTouch) continue;
-
-        const job = JOB_CONFIG[jobId];
-        if (!job?.blockRewards) continue;
-
-        let rawTotal = 0;
-        for (const blockId of brokenIds) {
-            const entry = Object.entries(job.blockRewards).find(([key]) => blockId.includes(key));
-            if (entry) {
-                rawTotal += entry[1];
-            }
-        }
-
-        const totalReward = Math.round(rawTotal * EXTRA_JOB_REWARD_MULTIPLIER * 1000) / 1000;
-        if (totalReward > 0) {
-            Util.addMoney(player, totalReward);
-            const balance = Util.getMoney(player);
-            try {
-                player.onScreenDisplay?.setActionBar([
-                    {
-                        translate: `cw.jobs.reward.actionbar.${jobId}`,
-                        with: [`${totalReward}`, `${balance}`]
-                    }
-                ]);
-            } catch { }
-        }
-    }
-}
-
-/**
  * 座標キーの生成
  * @param {string} dimId
  * @param {{x:number, y:number, z:number}} loc
@@ -373,7 +330,6 @@ world.afterEvents.playerBreakBlock.subscribe((ev) => {
     const mode = getPickaxeModeFromStack(itemStackBeforeBreak);
 
     const enchantable = itemStackBeforeBreak.getComponent("minecraft:enchantable");
-    const hasSilkTouch = Boolean(enchantable?.hasEnchantment("silk_touch"));
     const fortuneLevel = enchantable?.getEnchantment("fortune")?.level ?? 0;
 
     let extraDurabilityCost = 0;
@@ -411,10 +367,6 @@ world.afterEvents.playerBreakBlock.subscribe((ev) => {
         if (extraBrokenIds.length > 0) {
             // 耐久消費は追加破壊3ブロックにつき1（最大3）に抑えて快適にする
             extraDurabilityCost = Math.min(3, Math.ceil(extraBrokenIds.length / 3));
-
-            if (!creative) {
-                awardExtraJobMoney(player, extraBrokenIds, hasSilkTouch);
-            }
 
             // 餅つき演出（「ペッタン！」音と白い湯気パーティクル）
             try {
