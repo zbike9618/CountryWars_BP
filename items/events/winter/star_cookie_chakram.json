@@ -16,7 +16,7 @@
       "minecraft:damage": 5,
       "minecraft:enchantable": {
         "value": 16,
-        "slot": "sword"
+        "slot": "flintsteel"
       },
       "minecraft:durability": {
         "max_durability": 1800
