@@ -5,7 +5,7 @@ import { Country } from "../utils/country";
 import { Dypro } from "../utils/dypro";
 import { ShortPlayerData } from "../utils/playerData";
 import { Util } from "../utils/util";
-import * as Discordrelay from "../utils/discord"
+import { relayToDiscord } from "../utils/discord"
 import { sendDataForPlayers } from "../utils/sendData";
 import { Announcement } from "../utils/announcement";
 import { acceptTpa } from "./tpaccept";
@@ -307,15 +307,15 @@ export async function sendAll(player) {
     // アナウンスはワールドに1件だけ保存する。オフラインの人には次の参加時に通知される
     const item = Announcement.add(announcement, "運営");
     const onlinePlayers = world.getAllPlayers();
+    const text = "§e[全体アナウンス] §f運営§7: " + announcement;
     for (const target of onlinePlayers) {
-        target.sendMessage("§e[全体アナウンス] §f運営§7: " + announcement);
+        target.sendMessage(text);
         target.sendMessage({ translate: "cw.messagebox.send.recieve", with: ["運営"] });
         Announcement.markSeen(target, item.id);
     }
 
     player.sendMessage(`§a[Success] §fアナウンスを送信しました。オンラインの${onlinePlayers.length}人に通知し、オフラインの人には次に参加したときに通知します。`);
-    const discord_announcement = "§e[CountryWars] §f運営からのお知らせ§7: " + announcement;
-    Discordrelay.sendToDiscord(discord_announcement);
+    relayToDiscord(text, { announce: true });
 }
 
 async function readMessage(player, selection, type) {

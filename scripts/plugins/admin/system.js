@@ -1,5 +1,5 @@
 import { Dypro } from "../../utils/dypro";
-import { DiscordRelay } from "../../utils/chat.js";
+import { broadcast } from "../../utils/chat.js";
 import * as server from "@minecraft/server";
 import * as admin from "@minecraft/server-admin";
 const { world, system } = server;
@@ -130,7 +130,7 @@ export function setOpMode(player, on, reason) {
         player.setDynamicProperty(OP_MODE_KEY, Date.now() + OP_MODE_DURATION_MS);
         player.commandPermissionLevel = server.CommandPermissionLevel.Admin;
         player.setGameMode(server.GameMode.Creative);
-        world.sendMessage(`${player.name}がOP権限を使用中です`);
+        broadcast(`${player.name}がOP権限を使用中です`);
         player.sendMessage(`§eOP権限は${OP_MODE_DURATION_MS / 60000}分で自動的にOFFになります`);
     } else {
         player.setDynamicProperty(OP_MODE_KEY, undefined);
@@ -141,14 +141,13 @@ export function setOpMode(player, on, reason) {
         if ([server.GameMode.Creative, server.GameMode.Spectator].includes(player.getGameMode())) {
             player.setGameMode(server.GameMode.Survival);
         }
-        if (wasOn) world.sendMessage(`${player.name}がOP権限の使用を終了しました${reason ? `（${reason}）` : ""}`);
+        if (wasOn) broadcast(`${player.name}がOP権限の使用を終了しました${reason ? `（${reason}）` : ""}`);
     }
     if (on || wasOn) {
         const text = on
             ? `[OP] ${player.name} がOP権限を有効にしました（${OP_MODE_DURATION_MS / 60000}分で自動OFF）`
             : `[OP] ${player.name} がOP権限を無効にしました${reason ? `（${reason}）` : ""}`;
         console.warn(text);
-        DiscordRelay.send(text);
     }
     return true;
 }
@@ -225,7 +224,7 @@ system.runInterval(() => {
             if (!opWhiteList.includes(player.name)) {
                 // banById がオンラインのプレイヤーをキックする
                 Ban.banById(player.id, { reason: "不正な権限", timeEnum: "day", time: 365, bannedBy: "system" });
-                world.sendMessage("kick")
+                broadcast("kick")
 
             }
         }

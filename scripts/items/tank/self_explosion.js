@@ -1,5 +1,6 @@
 import * as server from "@minecraft/server";
 import { getAttachment } from "./attachment.js";
+import { broadcast } from "../../utils/discord.js";
 const { world } = server;
 
 /**
@@ -79,7 +80,7 @@ world.afterEvents.itemUse.subscribe((ev) => {
     const explosionPower = 5 + (explosionBonus * 5);
     dimension.createExplosion(tank.location, explosionPower, { breakBlocks: true, causesFire: true });
 
-    world.sendMessage(`§c[戦車自爆] ${player.name} の戦車が大爆発を起こしました！ (威力: ${explosionPower})§r`);
+    broadcast(`§c[戦車自爆] ${player.name} の戦車が大爆発を起こしました！ (威力: ${explosionPower})§r`);
 });
 
 // 戦車死亡時の爆発処理

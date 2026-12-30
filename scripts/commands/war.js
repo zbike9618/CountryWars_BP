@@ -7,7 +7,7 @@ const playerDatas = new Dypro("player")
 import { Util } from "../utils/util.js";
 import { ActionFormData, MessageFormData, ModalFormData } from "@minecraft/server-ui";
 import { hasPermission } from "../utils/country.js";
-import { DiscordRelay } from "../utils/chat.js";
+import { broadcast } from "../utils/chat.js";
 system.beforeEvents.startup.subscribe(ev => {
     /**
      * setLivesコマンドを定義
@@ -118,9 +118,7 @@ async function declareForm(player, countryData) {
             return
         }
         //宣戦布告を送信
-        world.sendMessage({ translate: `cw.warform.declare.message`, with: [countryData.name, enemyData.name] })
-        DiscordRelay.sendTranslate(`cw.warform.declare.message`, [countryData.name, enemyData.name])
-        DiscordRelay.send(`<@&1480588916863275038>`);
+        broadcast({ translate: `cw.warform.declare.message`, with: [countryData.name, enemyData.name] }, { announce: true, mentionRole: "1480588916863275038" });
 
         for (const player of world.getAllPlayers()) {
             player.playSound("mob.enderdragon.growl", { volume: 0.5 })

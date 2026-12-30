@@ -1,6 +1,6 @@
 import * as server from "@minecraft/server";
 const { world, system } = server;
-import { DiscordRelay } from "../../utils/chat";
+import { broadcast } from "../../utils/chat";
 const ids = "qwertyuiopasdfghjklzxcvbnm1234567890"
 function oriId() {
     let ori = "";
@@ -51,8 +51,7 @@ function checkPlayer(player) {
 
                 if (has.includes(key)) {
                     //player.runCommand("kick @s 不正なアイテムの増殖");
-                    world.sendMessage(`[CountryWars]${player.name} が${item.typeId}を不正なアイテムの増殖を試みました`);
-                    DiscordRelay.send(`[CountryWars]${player.name} が${item.typeId}を不正なアイテムの増殖を試みました`);
+                    broadcast(`[CountryWars]${player.name} が${item.typeId}を不正なアイテムの増殖を試みました`, { announce: true });
                     inv.setItem(i);
                     continue;
                 }

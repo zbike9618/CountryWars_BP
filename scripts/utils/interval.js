@@ -8,7 +8,7 @@ import { sendDataForPlayers } from "./sendData";
 import { Country } from "./country";
 import { Util } from "./util";
 import { Stock } from "./stock";
-import { DiscordRelay } from "./chat.js";
+import { broadcast } from "./chat.js";
 const countryDatas = new Dypro("country");
 const playerDatas = new Dypro("player");
 world.afterEvents.worldLoad.subscribe(() => {
@@ -46,16 +46,13 @@ world.afterEvents.worldLoad.subscribe(() => {
 
         if (hour == 20) {
             if (minute == 0 && second == 0) {
-                world.sendMessage({ translate: "cw.tax.timenear", with: ["1時間"] })
-                DiscordRelay.sendTranslate("cw.tax.timenear", ["1時間"]);
+                broadcast({ translate: "cw.tax.timenear", with: ["1時間"] }, { announce: true });
             }
             if (minute == 30 && second == 0) {
-                world.sendMessage({ translate: "cw.tax.timenear", with: ["30分"] })
-                DiscordRelay.sendTranslate("cw.tax.timenear", ["30分"]);
+                broadcast({ translate: "cw.tax.timenear", with: ["30分"] }, { announce: true });
             }
             if (minute == 50 && second == 0) {
-                world.sendMessage({ translate: "cw.tax.timenear", with: ["10分"] })
-                DiscordRelay.sendTranslate("cw.tax.timenear", ["10分"]);
+                broadcast({ translate: "cw.tax.timenear", with: ["10分"] }, { announce: true });
             }
         }
 
@@ -67,15 +64,13 @@ world.afterEvents.worldLoad.subscribe(() => {
                 // 土地の維持費
                 const pay = config.maintenance * countryData.chunkAmount
                 if (pay > countryData.money) {
-                    world.sendMessage({ translate: "cw.tax.maintenance.fail", with: [countryData.name] })
-                    DiscordRelay.sendTranslate("cw.tax.maintenance.fail", [countryData.name]);
+                    broadcast({ translate: "cw.tax.maintenance.fail", with: [countryData.name] }, { announce: true });
                     Country.delete(countryData)
                     continue;
                 }
                 //次回でほろぶ
                 if (pay > countryData.money - pay) {
-                    world.sendMessage({ translate: "cw.tax.maintenance.next_fail", with: [countryData.name] })
-                    DiscordRelay.sendTranslate("cw.tax.maintenance.next_fail", [countryData.name]);
+                    broadcast({ translate: "cw.tax.maintenance.next_fail", with: [countryData.name] }, { announce: true });
                 }
 
                 if (pay > 0) {

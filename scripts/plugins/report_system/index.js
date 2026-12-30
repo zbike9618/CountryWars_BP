@@ -1,5 +1,5 @@
 import { world, system } from "@minecraft/server";
-import { DiscordRelay } from "../../utils/chat.js";
+import { broadcast } from "../../utils/chat.js";
 
 // 通報データを保持するマップ (targetPlayerName -> Array of reports)
 // report: { from: string, reason: string, timestamp: number }
@@ -64,8 +64,7 @@ function executeKick(targetName, count) {
     const kickReason = `§c大量の通報（${count}名以上）を受けたため、緊急Kickされました。§r\n§e再接続可能です。§r`;
 
     // 全体に通知
-    world.sendMessage(`§e[緊急] §c${targetName} は多数のプレイヤーから通報されたため、システムにより退出させられました。§r`);
-    DiscordRelay.send(`<@&1401578585650892971> §l§e[緊急Kick]§r §c${targetName}§r は多数の通報（${count}名以上）を受けたため、システムにより自動Kickされました。`);
+    broadcast(`§e[緊急] §c${targetName} は多数のプレイヤーから通報されたため、システムにより退出させられました。§r`, { announce: true, mentionRole: "1401578585650892971" });
 
     // 数秒後にKick（メッセージを読ませるため）
     system.runTimeout(() => {
