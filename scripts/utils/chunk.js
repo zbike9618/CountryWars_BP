@@ -589,14 +589,15 @@ world.beforeEvents.playerInteractWithBlock.subscribe((ev) => {
     const inventory = block.getComponent("minecraft:inventory");
     const usable = !!inventory || Data.usableBlocks.includes(blockId);
 
-    // 入れ物・ドアなどを開ける操作は、今まで通り「触る」権限で見る
-    if (usable && !player.isSneaking) {
+    // 入れ物・ドアなどは「触る」権限で見る。しゃがんでいても開くことがあるので、しゃがみでは外さない
+    if (usable) {
         const check = Chunk.checkPermission(player, chunkId, "interact");
         if (!check.allowed) {
             if (ev.isFirstEvent) player.sendMessage({ translate: "cw.chunk.interact", with: [check.countryName] })
             ev.cancel = true
+            return;
         }
-        return;
+        if (!player.isSneaking) return;
     }
 
     // 手に持った物をブロックに使う操作は、触ったマスと面の先のマスで「置く」権限を見る
