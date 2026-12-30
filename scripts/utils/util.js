@@ -17,13 +17,6 @@ export class Util {
         const hp = comp.currentValue - amount
         comp.setCurrentValue(hp)
     }
-    static getAllPlayerIdsSorted() {
-        return playerDatas.idList.sort((a, b) => {
-            const nameA = playerDatas.get(a)?.name || "";
-            const nameB = playerDatas.get(b)?.name || "";
-            return this.compareStrings(nameA, nameB);
-        });
-    }
     static compareStrings(a, b) {
         const order = Data.wordOrder;
         const minLen = Math.min(a.length, b.length);
