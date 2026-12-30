@@ -149,16 +149,19 @@ export class Stock {
         }
 
         const total = price * amount;
-        if (playerData.money < total) {
+        // 画面を開いている間に所持金や国のデータが変わっていることがあるので、読み直してから増減だけを反映する
+        const countryData = this.reload(player);
+        if (!countryData) return;
+        const freshPlayerData = playerDatas.get(player.id);
+        if (freshPlayerData.money < total) {
             player.sendMessage({ translate: "cw.stock.no_money" });
             return;
         }
 
-        playerData.money -= total;
-        playerData.stock[this.countryData.id] = (playerData.stock[this.countryData.id] || 0) + amount;
+        freshPlayerData.money -= total;
+        freshPlayerData.stock[countryData.id] = (freshPlayerData.stock[countryData.id] || 0) + amount;
 
-        playerDatas.set(player.id, playerData);
-        const countryData = this.countryData
+        playerDatas.set(player.id, freshPlayerData);
         countryData.money += total;
         countryDatas.set(countryData.id, countryData);
         player.sendMessage({ translate: "cw.stock.buy_success", with: [String(amount)] });
@@ -187,23 +190,46 @@ export class Stock {
             player.sendMessage({ translate: "cw.stock.invalid_amount" });
             return;
         }
+        // 画面を開いている間に持ち株や国のデータが変わっていることがあるので、読み直してから増減だけを反映する
+        const countryData = this.reload(player);
+        if (!countryData) return;
+        const freshPlayerData = playerDatas.get(player.id);
+        if (amount > (freshPlayerData.stock?.[countryData.id] || 0)) {
+            player.sendMessage({ translate: "cw.stock.invalid_amount" });
+            return;
+        }
         const total = price * amount;
         let resultAmount = amount;
         let resultTotal = total;
-        if (total + config.stockMaxSell > this.countryData.money) {
+        if (total + config.stockMaxSell > countryData.money) {
             player.sendMessage({ translate: "cw.stock.no_money_country" });
-            const reduceamount = amount - Math.floor((total + config.stockMaxSell - this.countryData.money) / price);
+            const reduceamount = amount - Math.floor((total + config.stockMaxSell - countryData.money) / price);
             resultAmount = reduceamount;
             resultTotal = price * reduceamount;
         }
 
-        playerData.money += resultTotal;
-        playerData.stock[this.countryData.id] -= resultAmount;
+        freshPlayerData.money += resultTotal;
+        freshPlayerData.stock[countryData.id] -= resultAmount;
 
-        playerDatas.set(player.id, playerData);
-        this.countryData.money -= resultTotal;
-        countryDatas.set(this.countryData.id, this.countryData);
+        playerDatas.set(player.id, freshPlayerData);
+        countryData.money -= resultTotal;
+        countryDatas.set(countryData.id, countryData);
         player.sendMessage({ translate: "cw.stock.sell_success", with: [String(resultAmount)] });
+    }
+
+    /**
+     * 国のデータを読み直して、この画面の表示にも使う。国が無くなっていたら知らせて undefined を返す
+     * @private
+     * @param {import("@minecraft/server").Player} player
+     */
+    reload(player) {
+        const current = countryDatas.get(this.countryData.id);
+        if (!current) {
+            player.sendMessage({ translate: "cw.error.country_not_found" });
+            return undefined;
+        }
+        this.countryData = current;
+        return current;
     }
 
     /** @param {number} int */
