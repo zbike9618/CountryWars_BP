@@ -1,42 +1,94 @@
 import * as server from "@minecraft/server";
 const { world, system } = server;
-import { DiscordRelay, sendChatToDiscord, sendToDiscord } from "./discord.js";
-export { DiscordRelay, sendChatToDiscord, sendToDiscord };
+import { DiscordRelay, broadcast, sendChatToDiscord, sendToDiscord } from "./discord.js";
+export { DiscordRelay, broadcast, sendChatToDiscord, sendToDiscord };
 import { Dypro } from "./dypro.js";
 import config from "../config/config.js";
 
 const playerDatas = new Dypro("player");
 const countryDatas = new Dypro("country");
 
-const deathMessageMap = {
-    "anvil": (v) => `${v} は落下してきた金床に押しつぶされた`,
-    "blockExplosion": (v) => `${v} は爆発に巻き込まれた`,
-    "contact": (v) => `${v} はサボテンに刺されて死んでしまった`,
-    "drowning": (v) => `${v} は溺れ死んだ`,
-    "entityAttack": (v, a) => a ? `${v} は ${a} に殺害された` : `${v} は殺害された`,
-    "entityExplosion": (v, a) => a ? `${v} は ${a} に爆破された` : `${v} は爆発に巻き込まれた`,
-    "fall": (v) => `${v} は高いところから落ちた`,
-    "fallingBlock": (v) => `${v} は落下してきたブロックに押しつぶされた`,
-    "fire": (v) => `${v} は炎に巻かれた`,
-    "fireTick": (v) => `${v} は燃え尽きた`,
-    "fireworks": (v) => `${v} は爆発に巻き込まれた`,
-    "flyIntoWall": (v) => `${v} は激突した`,
-    "freezing": (v) => `${v} は凍死した`,
-    "lava": (v) => `${v} は溶岩の中で泳ごうとした`,
-    "lightning": (v) => `${v} は雷に打たれた`,
-    "magic": (v) => `${v} は魔法によって殺された`,
-    "magma": (v) => `${v} は溶岩の上を歩いた`,
-    "none": (v) => `${v} は死んだ`,
-    "piston": (v) => `${v} は押しつぶされた`,
-    "projectile": (v, a) => a ? `${v} は ${a} に射抜かれた` : `${v} は射抜かれた`,
-    "starve": (v) => `${v} は飢え死にした`,
-    "suffocation": (v) => `${v} は壁の中に埋まった`,
-    "suicide": (v) => `${v} は命を絶った`,
-    "thorns": (v, a) => a ? `${v} は ${a} を攻撃しようとして殺害された` : `${v} は殺害された`,
-    "void": (v) => `${v} は世界の外へ落ちた`,
-    "wither": (v) => `${v} は萎びてしまった`,
-    "sonicBoom": (v, a) => a ? `${v} は ${a} の放った衝撃波で消し飛ばされた` : `${v} は衝撃波で消し飛ばされた`,
+// 死因ごとの、マイクラの言語ファイルのキー: [相手なし, 相手あり, 相手と武器あり]
+// 下の表に無い死因（殴る・突進など）はこれを使う。銃アドオンの弾は override で届く
+const DEFAULT_DEATH_KEYS = ["death.attack.generic", "death.attack.mob", "death.attack.mob.item"];
+const DEATH_KEYS = {
+    anvil: ["death.attack.anvil"],
+    blockExplosion: ["death.attack.explosion", "death.attack.explosion.player"],
+    campfire: ["death.attack.inFire", "death.attack.inFire.player"],
+    contact: ["death.attack.cactus", "death.attack.cactus.player"],
+    drowning: ["death.attack.drown", "death.attack.drown.player"],
+    entityExplosion: ["death.attack.explosion", "death.attack.explosion.player"],
+    fall: ["death.fell.accident.generic"],
+    fallingBlock: ["death.attack.fallingBlock"],
+    fire: ["death.attack.inFire", "death.attack.inFire.player"],
+    fireTick: ["death.attack.onFire", "death.attack.onFire.player"],
+    fireworks: ["death.attack.fireworks"],
+    flyIntoWall: ["death.attack.flyIntoWall"],
+    freezing: ["death.attack.freeze"],
+    lava: ["death.attack.lava", "death.attack.lava.player"],
+    lightning: ["death.attack.lightningBolt"],
+    maceSmash: ["death.attack.generic", "death.attack.maceSmash.player", "death.attack.maceSmash.player.item"],
+    magic: ["death.attack.magic", "death.attack.indirectMagic", "death.attack.indirectMagic.item"],
+    magma: ["death.attack.magma", "death.attack.magma.player"],
+    piston: ["death.attack.inWall"],
+    projectile: ["death.attack.generic", "death.attack.arrow", "death.attack.arrow.item"],
+    sonicBoom: ["death.attack.sonicBoom", "death.attack.sonicBoom.player"],
+    soulCampfire: ["death.attack.inFire", "death.attack.inFire.player"],
+    stalactite: ["death.attack.stalactite"],
+    stalagmite: ["death.attack.stalagmite"],
+    starve: ["death.attack.starve"],
+    suffocation: ["death.attack.inWall"],
+    thorns: ["death.attack.generic", "death.attack.thorns"],
+    void: ["death.attack.outOfWorld"],
+    wither: ["death.attack.wither"],
 };
+const FIREBALL_KEYS = ["death.attack.generic", "death.attack.fireball", "death.attack.fireball.item"];
+const THROWN_KEYS = ["death.attack.generic", "death.attack.thrown", "death.attack.thrown.item"];
+const PROJECTILE_KEYS = {
+    "minecraft:thrown_trident": ["death.attack.generic", "death.attack.trident"],
+    "minecraft:fireball": FIREBALL_KEYS,
+    "minecraft:small_fireball": FIREBALL_KEYS,
+    "minecraft:snowball": THROWN_KEYS,
+    "minecraft:egg": THROWN_KEYS,
+    "minecraft:llama_spit": ["death.attack.generic", "death.attack.spit"],
+};
+
+/** 言語ファイルを使って表示する名前。名札が付いていれば名札（1行目） */
+function displayName(target) {
+    if (target.typeId === "minecraft:player") return { text: target.name };
+    // 当たった矢や爆発したクリーパーはもう消えていて、種類しか読めない
+    if (target.isValid === false) return { translate: `entity.${target.typeId.replace("minecraft:", "")}.name` };
+    const nameTag = target.nameTag?.split("\n")[0];
+    return nameTag ? { text: `${nameTag}§r` } : { translate: target.localizationKey };
+}
+
+/** 倒した人が手に持っている物。shortcut: 飛び道具が当たる前に持ち替えると、持ち替えた後の物が出る */
+function heldWeapon(attacker) {
+    if (attacker.typeId !== "minecraft:player") return undefined;
+    const item = attacker.getComponent("minecraft:equippable")?.getEquipment(server.EquipmentSlot.Mainhand);
+    return item && displayName(item);
+}
+
+/**
+ * 死亡メッセージ（ゲーム内では各自の言語で出る）
+ * @returns {server.RawMessage}
+ */
+function deathMessage(victim, { cause, damagingEntity, damagingProjectile }) {
+    // 撃った人が分からない飛び道具は、飛び道具の名前を出す。抜けたプレイヤーの名前は読めない
+    const attacker = [damagingEntity, damagingProjectile]
+        .find(e => e && e.id !== victim.id && (e.isValid || e.typeId !== "minecraft:player"));
+    const keys = PROJECTILE_KEYS[damagingProjectile?.typeId] ?? DEATH_KEYS[cause] ?? DEFAULT_DEATH_KEYS;
+    const weapon = attacker && keys[2] && heldWeapon(attacker);
+    const args = [{ text: victim.name }];
+    if (attacker && keys[1]) args.push(displayName(attacker));
+    if (weapon) args.push(weapon);
+    return { translate: keys[args.length - 1], with: { rawtext: args } };
+}
+
+// 標準の死亡メッセージはスクリプトから読めず、Discord に同じ文を流せない。標準は出さず、下で同じ文を両方に出す
+world.afterEvents.worldLoad.subscribe(() => {
+    world.gameRules.showDeathMessages = false;
+});
 
 /**
  * 死亡ログ処理
@@ -44,19 +96,14 @@ const deathMessageMap = {
 world.afterEvents.entityDie.subscribe((ev) => {
     const { deadEntity, damageSource } = ev;
     if (deadEntity.typeId !== "minecraft:player") return;
-
-    const victim = deadEntity.name;
-    const attacker = damageSource.damagingEntity?.name;
-    const cause = damageSource.cause;
-
-    let msg = "";
-    if (deathMessageMap[cause]) {
-        msg = deathMessageMap[cause](victim, attacker);
-    } else {
-        msg = `${victim} は死んだ`;
+    let message;
+    try {
+        message = deathMessage(deadEntity, damageSource);
+    } catch (e) {
+        console.error("[death] 死亡メッセージを作れませんでした", e);
+        message = { translate: "death.attack.generic", with: [deadEntity.name] };
     }
-
-    DiscordRelay.send(msg);
+    broadcast(message);
 });
 
 /**
@@ -280,8 +327,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
         lastSpawnNotice.set(player.id, now);
         const playerCount = world.getAllPlayers().length;
         const msg = `[§aW§r] ${player.name} が参加しました (§f${playerCount}§7人)`;
-        world.sendMessage(msg);
-        sendToDiscord(msg);
+        broadcast(msg);
     }
 });
 
@@ -290,6 +336,5 @@ world.beforeEvents.playerLeave.subscribe((ev) => {
     lastSpawnNotice.delete(player.id);
     const playerCount = world.getAllPlayers().length - 1;
     const msg = `[§aW§r] ${player.name} が退出しました (§f${playerCount}§7人)`;
-    world.sendMessage(msg);
-    sendToDiscord(msg);
+    broadcast(msg);
 });

@@ -1,7 +1,7 @@
 import * as server from "@minecraft/server"
 const { world, system } = server;
 import { ActionFormData, ModalFormData, MessageFormData } from "@minecraft/server-ui"
-import { DiscordRelay } from "./chat.js";
+import { broadcast } from "./chat.js";
 import { ChestFormData } from "./chest_shop/chest-ui";
 import { Util } from "./util";
 import { Dypro } from "./dypro";
@@ -129,10 +129,7 @@ export class Country {
         playerData.permission = "国王";
         playerDatas.set(player.id, playerData);
         Util.updateNameTag(player);
-        // tellrawを使うことでWebSocketがイベントとして検知できるようになります
-        const countryName_2 = countryData.name;
-        world.getDimension("overworld").runCommand(`tellraw @a {"rawtext":[{"translate":"cw.mcform.createMessage","with":["${countryName_2}"]}]}`);
-        DiscordRelay.sendTranslate("cw.mcform.createMessage", [countryName_2]);
+        broadcast({ translate: "cw.mcform.createMessage", with: [countryData.name] }, { announce: true });
         player.sendMessage(`§e[維持費] §f毎日12時に、1チャンクにつき§6${config.maintenance}円§fが国庫から徴収されます。国が消滅しないよう、国庫に十分なお金を入れてください。`);
 
     }
@@ -237,10 +234,7 @@ export class Country {
         }
         countryDatas.delete(deletedCountryId);
         tryEach("name tags", () => Util.updateAllNameTags());
-        // tellrawを使うことでWebSocketがイベントとして検知できるようになります
-        const countryName_3 = current.name;
-        world.getDimension("overworld").runCommand(`tellraw @a {"rawtext":[{"translate":"cw.scform.deleteMessage","with":["${countryName_3}"]}]}`);
-        DiscordRelay.sendTranslate("cw.scform.deleteMessage", [countryName_3]);
+        broadcast({ translate: "cw.scform.deleteMessage", with: [current.name] }, { announce: true });
     }
     static join(player, countryData) {
         const playerData = playerDatas.get(player.id);
@@ -807,7 +801,7 @@ class Member {
         countryDatas.set(currentCountryData.id, currentCountryData);
 
         player.sendMessage({ translate: "cw.scform.member.transfer.success", with: [newOwnerName] });
-        world.sendMessage({ translate: "cw.scform.member.transfer.announced", with: [countryData.name, newOwnerName] });
+        broadcast({ translate: "cw.scform.member.transfer.announced", with: [countryData.name, newOwnerName] });
     }
 }
 class Money {

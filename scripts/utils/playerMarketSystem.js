@@ -6,6 +6,7 @@ import { Util } from "./util.js";
 import { itemIdToPath } from "../config/texture_config.js"
 import { Data } from "./data.js";
 import { Chunk } from "./chunk.js";
+import { broadcast } from "./discord.js";
 const playerDatas = new Dypro("player");
 const countryDatas = new Dypro("country");
 const marketDatas = new Dypro("playermarket");
@@ -220,7 +221,7 @@ export class playerMarketSystem {
             ]
         });
 
-        world.sendMessage({
+        broadcast({
             rawtext: [
                 { translate: "cw.playermarket.selled.success1" },
                 { translate: Util.langChangeItemName(itemData.itemId) },

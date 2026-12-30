@@ -6,7 +6,7 @@ import { Dypro } from "./dypro.js";
 import { Util } from "./util.js";
 import { Country } from "./country.js";
 import config from "../config/config.js";
-import { DiscordRelay } from "./chat.js";
+import { broadcast } from "./chat.js";
 import { sendDataForPlayers } from "./sendData.js";
 import { clearChunkChestProtection } from "./chest_protection.js";
 const countryDatas = new Dypro("country");
@@ -159,10 +159,10 @@ export class War {
         core.nameTag = `Core : ${enemyCountryData.name}`
         core.setDynamicProperty("core", `${Chunk.positionToChunkId(player.location, player.dimension.id)}`)
         system.run(() => {
-            const command = `tellraw @a {"rawtext":[{"translate":"cw.war.invade","with":["${player.name}", "${enemyCountryData.name}", "${Math.floor(player.location.x)}", "${Math.floor(player.location.z)}"]}]}`;
-            world.getDimension("overworld").runCommand(command);
-            DiscordRelay.sendTranslate("cw.war.invade", [player.name, enemyCountryData.name, `${Math.floor(player.location.x)}`, `${Math.floor(player.location.z)}`]);
-            DiscordRelay.send(`<@&1474940218191777872>`);
+            broadcast({
+                translate: "cw.war.invade",
+                with: [player.name, enemyCountryData.name, `${Math.floor(player.location.x)}`, `${Math.floor(player.location.z)}`]
+            }, { announce: true, mentionRole: "1474940218191777872" });
         });
     }
     /**
@@ -243,22 +243,19 @@ export class War {
         if (type == "killall") {//国は滅ぼさない
             const savePlayer = winnerData.wardeath || 0;
             number = Math.min(savePlayer * 3000 || 0, config.maxWarMoney);
-            world.sendMessage({ translate: "cw.war.finish.killall", with: [winnerData.name, loserData.name] })
-            DiscordRelay.sendTranslate("cw.war.finish.killall", [winnerData.name, loserData.name])
+            broadcast({ translate: "cw.war.finish.killall", with: [winnerData.name, loserData.name] });
         }
         if (type == "invade") {//国は滅ぼさない
             const chunkAmount = winnerData.robbedChunkAmount || 0;
             number = Math.min(chunkAmount[loserData.id] * 2000 || 0, config.maxWarMoney);
 
-            world.sendMessage({ translate: "cw.war.finish.invade", with: [winnerData.name, loserData.name] })
-            DiscordRelay.sendTranslate("cw.war.finish.invade", [winnerData.name, loserData.name])
+            broadcast({ translate: "cw.war.finish.invade", with: [winnerData.name, loserData.name] });
         }
         if (type == "force") {//国は滅ぼさない
             const chunkAmount = winnerData.robbedChunkAmount || 0;
             const savePlayer = winnerData.wardeath || 0;
             number = Math.min((chunkAmount[loserData.id] * 2000 || 0) + (savePlayer * 3000 || 0), config.maxWarMoney);
-            world.sendMessage({ translate: "cw.war.finish.force", with: [loserData.name, winnerData.name] })
-            DiscordRelay.sendTranslate("cw.war.finish.force", [loserData.name, winnerData.name])
+            broadcast({ translate: "cw.war.finish.force", with: [loserData.name, winnerData.name] }, { announce: true });
         }
         if (winnerData.isPeace) {
             number *= 2;
@@ -600,18 +597,12 @@ export class War {
                 ? { translate: "cw.war.peace.finalized.request", with: [targetCountry.name, proposerCountry.name, `${Math.abs(moneyAmount)}`] }
                 : { translate: "cw.war.peace.finalized.equal", with: [proposerCountry.name, targetCountry.name] };
 
-        world.sendMessage({
+        broadcast({
             rawtext: [
                 { translate: "cw.war.peace.finalized.prefix" },
                 moneyMsg
             ]
         });
-        const discordPeaceMessage = moneyAmount > 0
-            ? `§l§g【講和成立】§r ${proposerCountry.name}が${targetCountry.name}に§e¥${moneyAmount}§fを支払い、停戦しました。`
-            : moneyAmount < 0
-                ? `§l§g【講和成立】§r ${targetCountry.name}が${proposerCountry.name}に§e¥${Math.abs(moneyAmount)}§fを支払い、停戦しました。`
-                : `§l§g【講和成立】§r ${proposerCountry.name}と${targetCountry.name}が対等な条件で停戦しました。`;
-        DiscordRelay.send(discordPeaceMessage);
 
         return true;
     }
@@ -662,7 +653,7 @@ export class War {
             }
         }
 
-        world.sendMessage({
+        broadcast({
             rawtext: [
                 { text: "§6[戦争終了] §f両国のプレイヤーが不在のため、§l" },
                 { text: country1.name },
@@ -671,7 +662,6 @@ export class War {
                 { text: "§rの戦争を公平な条件で強制終了しました。" }
             ]
         });
-        DiscordRelay.send(`§6[戦争終了] §f両国のプレイヤーが不在のため、§l${country1.name}§rと§l${country2.name}§rの戦争を公平な条件で強制終了しました。`);
     }
 }
 world.afterEvents.entityDie.subscribe(ev => {
@@ -764,8 +754,7 @@ world.afterEvents.entityDie.subscribe(ev => {
 
     const attackerName = attackerPlayer ? attackerPlayer.name : mineData.name;
     const invadeSuccessArgs = [attackerName, countryData.name, `${Math.floor(core.location.x)}`, `${Math.floor(core.location.z)}`];
-    world.sendMessage({ translate: "cw.war.invade.success", with: invadeSuccessArgs });
-    DiscordRelay.sendTranslate("cw.war.invade.success", invadeSuccessArgs);
+    broadcast({ translate: "cw.war.invade.success", with: invadeSuccessArgs });
 
     if (attackerPlayer) {
         const nearest = Chunk.getNearestChunk(chunkId, countryData.id);
@@ -810,10 +799,9 @@ world.afterEvents.entityDie.subscribe(ev => {
             } else {
                 countryData.wardeath--;
                 countryDatas.set(countryData.id, countryData);
-                world.sendMessage({
+                broadcast({
                     translate: "cw.war.death", with: [countryData.name, `${countryData.wardeath}`]
-                });
-                DiscordRelay.sendTranslate("cw.war.death", [countryData.name, `${countryData.wardeath}`]);
+                }, { announce: true });
             }
         }
     }

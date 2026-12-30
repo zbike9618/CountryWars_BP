@@ -3,6 +3,7 @@ const { world, system, ItemStack } = server;
 import "./phone.js";
 import { Dypro } from "./dypro";
 import { Data } from "./data";
+import { broadcast } from "./discord.js";
 const playerDatas = new Dypro("player");
 const countryDatas = new Dypro("country");
 export class Util {
@@ -592,7 +593,7 @@ world.afterEvents.playerSpawn.subscribe((ev) => {
         system.run(() => {
             if (player.isValid) {
                 player.applyDamage(99999);
-                world.sendMessage(`§c[Combat Log] ${player.name} は戦闘中にログアウトしたため死亡しました§r`);
+                broadcast(`§c[Combat Log] ${player.name} は戦闘中にログアウトしたため死亡しました§r`);
             }
         });
     }
