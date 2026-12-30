@@ -9,6 +9,8 @@ const MODE_LORE_KEY = "採掘モード";
 const MODE_3X3_LABEL = "§6杵つき3×3範囲採掘";
 const MODE_SMELT_LABEL = "§c焼き餅・自動精錬";
 const TOGGLE_DEBOUNCE_TICKS = 6;
+// 3×3追加破壊分の職業報酬倍率（中央1ブロックは通常どおり jobs.js で計算）
+const EXTRA_JOB_REWARD_MULTIPLIER = 0.3;
 
 // プレイヤーごとのモード切替連打防止 (playerId -> lastTick)
 const lastToggleTickMap = new Map();
@@ -254,14 +256,15 @@ function awardExtraJobMoney(player, brokenIds, hasSilkTouch) {
         const job = JOB_CONFIG[jobId];
         if (!job?.blockRewards) continue;
 
-        let totalReward = 0;
+        let rawTotal = 0;
         for (const blockId of brokenIds) {
             const entry = Object.entries(job.blockRewards).find(([key]) => blockId.includes(key));
             if (entry) {
-                totalReward += entry[1];
+                rawTotal += entry[1];
             }
         }
 
+        const totalReward = Math.round(rawTotal * EXTRA_JOB_REWARD_MULTIPLIER * 1000) / 1000;
         if (totalReward > 0) {
             Util.addMoney(player, totalReward);
             const balance = Util.getMoney(player);
