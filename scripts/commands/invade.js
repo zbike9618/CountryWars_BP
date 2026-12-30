@@ -45,15 +45,12 @@ function DoCommand(origin) {
             player.sendMessage({ translate: "cw.form.unjoincountry" })
             return;
         }
-        if (War.CanInvade(player, countryData)) {
-            if (!player.hasTag("cw:duringwar")) {
-                player.sendMessage({ translate: "cw.war.nozanki" })
-                return;
-            }
-            War.invade(player, countryData);
-        } else {
-            player.sendMessage({ translate: "cw.war.invade.error" }); // 翻訳キー cw.war.invade.error を追加する必要がありますが、暫定で設定
+        const error = War.getInvadeError(player, countryData);
+        if (error) {
+            player.sendMessage(error);
+            return;
         }
+        War.invade(player, countryData);
     })
 
 

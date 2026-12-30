@@ -99,13 +99,27 @@ export class War {
         player.sendMessage({ translate: "cw.scform.protection.cancel.success" });
     }
 
-    static CanInvade(player, countryData) {
+    /**
+     * 今いるチャンクに侵攻できない理由を返す（侵攻できるなら null）
+     * @param {server.Player} player
+     * @param {Object} countryData
+     * @returns {server.RawMessage | null}
+     */
+    static getInvadeError(player, countryData) {
         const chunkId = Chunk.positionToChunkId(player.location, player.dimension.id)
         const chunk = Chunk.checkChunk(chunkId);
         const dimension = player.dimension;
-        if (chunk == "wasteland" || chunk == "admin") return false;
+        if (chunk == "wasteland") return { translate: "cw.war.invade.error.wasteland" };
+        if (chunk == "admin") return { translate: "cw.war.invade.error.admin" };
         const enemycountryData = countryDatas.get(chunk);
-        if (enemycountryData && enemycountryData.id == countryData.id) return false;
+        if (enemycountryData.id == countryData.id) return { translate: "cw.war.invade.error.own" };
+        if (!countryData.warcountry.includes(enemycountryData.id)) {
+            return { translate: "cw.war.invade.error.notwar", with: [enemycountryData.name] };
+        }
+        // タグは宣戦のときと参加したときに付く。戦争中に国に入った人には付いていない
+        if (!player.hasTag("cw:duringwar")) {
+            return { translate: "cw.war.invade.error.notag" };
+        }
 
         // 周囲8チャンクの所有状況を確認
         const [cx, cz] = chunkId.split("_").map(Number);
@@ -120,20 +134,18 @@ export class War {
             }
         }
         if (enemyNeighborCount >= 5) {
-            player.sendMessage({ translate: "cw.war.invade.cancel.surrounded" });
-            return false;
+            return { translate: "cw.war.invade.cancel.surrounded" };
         }
 
         const entities = dimension.getEntities({ location: player.location, maxDistance: 60 }).filter(e => e.typeId == "cw:core");
         for (const e of entities) {
             const coreChunkId = Chunk.positionToChunkId(e.location, e.dimension.id)
             if (coreChunkId == chunkId) {
-                return false;
+                return { translate: "cw.war.invade.error.ongoing" };
             }
         }
 
-        if (countryData.warcountry.includes(enemycountryData.id)) return true;
-
+        return null;
     }
     /**
      * 戦闘を開始する
@@ -157,26 +169,26 @@ export class War {
      * 宣戦布告
      * @param {Object} mineData 自分の国
      * @param {Object} enemyData 敵の国
+     * @returns {server.RawMessage | null} 宣戦布告できなかった理由（できたら null）
      */
     static declareTo(mineData, enemyData) {
         // 画面を開いた時点のデータを丸ごと保存しないよう、両国を読み直してから変える
         mineData = countryDatas.get(mineData.id);
         enemyData = countryDatas.get(enemyData.id);
-        if (!mineData || !enemyData) return false;
+        if (!mineData || !enemyData) return { translate: "cw.warform.declare.error.gone" };
         // すでに戦争中の相手には、もう一度宣戦しない
-        if (this.isAtWar(mineData, enemyData)) return false;
+        if (this.isAtWar(mineData, enemyData)) return { translate: "cw.warform.declare.error.atwar", with: [enemyData.name] };
 
         // 保護期間のチェック
-        if (this.isProtected(mineData) || this.isProtected(enemyData)) {
-            return false;
-        }
+        if (this.isProtected(mineData)) return { translate: "cw.warform.declare.protected.self" };
+        if (this.isProtected(enemyData)) return { translate: "cw.warform.declare.protected.enemy", with: [enemyData.name] };
 
         // 借金チェック
-        if (mineData.money < 0) return false;
+        if (mineData.money < 0) return { translate: "cw.warform.declare.error.treasury", with: [`${mineData.money}`] };
         for (const playerId of mineData.players) {
             const pd = playerDatas.get(playerId);
             if (pd && pd.money < 0) {
-                return false;
+                return { translate: "cw.warform.declare.error.debt" };
             }
         }
 
@@ -212,9 +224,10 @@ export class War {
             }
             countryDatas.set(mineData.id, mineData);
             countryDatas.set(enemyData.id, enemyData);
-            return true;
+            return null;
         }
-        return false;
+        if (enemyplayers.length === 0) return { translate: "cw.warform.declare.error.offline", with: [enemyData.name] };
+        return { translate: "cw.warform.declare.error.balance", with: [`${myplayers.length}`, enemyData.name, `${enemyplayers.length}`] };
     }
 
     /**
@@ -497,6 +510,17 @@ export class War {
     }
 
     /**
+     * 支払う国の国庫が足りず、講和が成立しなかったことを両国に知らせる
+     * @param {Object} payer 支払う国
+     * @param {Object[]} countries 知らせる国
+     */
+    static notifyPeaceInsufficient(payer, countries) {
+        for (const p of countries.flatMap(c => Util.GetCountryPlayer(c))) {
+            p.sendMessage({ translate: "cw.war.peace.insufficient.country", with: [payer.name] });
+        }
+    }
+
+    /**
      * 講和を成立させる
      * @param {Object} proposerCountry 提案した国
      * @param {Object} targetCountry 提案された国
@@ -514,10 +538,7 @@ export class War {
             // 提案者が支払う
             if (proposerCountry.money < moneyAmount) {
                 // お金が足りない
-                const players = Util.GetCountryPlayer(proposerCountry);
-                for (const p of players) {
-                    p.sendMessage({ translate: "cw.war.peace.insufficient" });
-                }
+                this.notifyPeaceInsufficient(proposerCountry, [proposerCountry, targetCountry]);
                 return false;
             }
             proposerCountry.money -= moneyAmount;
@@ -527,10 +548,7 @@ export class War {
             const actualAmount = Math.abs(moneyAmount);
             if (targetCountry.money < actualAmount) {
                 // お金が足りない
-                const players = Util.GetCountryPlayer(targetCountry);
-                for (const p of players) {
-                    p.sendMessage({ translate: "cw.war.peace.insufficient" });
-                }
+                this.notifyPeaceInsufficient(targetCountry, [proposerCountry, targetCountry]);
                 return false;
             }
             targetCountry.money -= actualAmount;

@@ -96,7 +96,7 @@ async function declareForm(player, countryData) {
     if (enemyData.chunkAmount == 0 || countryData.chunkAmount == 0) {
         const mform = new MessageFormData()
         mform.title({ translate: `cw.warform.declare` })
-        mform.body({ translate: `cw.warform.declare.nochunk` })
+        mform.body({ translate: "cw.warform.declare.error.nochunk", with: [(countryData.chunkAmount == 0 ? countryData : enemyData).name] })
         mform.button1({ translate: "cw.form.redo" })
         mform.button2({ translate: "cw.form.cancel" })
         const resp = await mform.show(player)
@@ -112,46 +112,22 @@ async function declareForm(player, countryData) {
     mform.button2({ translate: "cw.form.no" })
     const resp = await mform.show(player)
     if (resp.selection === 0) {
-        if (War.isProtected(countryData)) {
-            player.sendMessage({ translate: "cw.warform.declare.protected.self" })
+        const error = War.declareTo(countryData, enemyData);
+        if (error) {
+            player.sendMessage(error)
             return
         }
-        if (War.isProtected(enemyData)) {
-            player.sendMessage({ translate: "cw.warform.declare.protected.enemy", with: [enemyData.name] })
-            return
-        }
+        //宣戦布告を送信
+        world.sendMessage({ translate: `cw.warform.declare.message`, with: [countryData.name, enemyData.name] })
+        DiscordRelay.sendTranslate(`cw.warform.declare.message`, [countryData.name, enemyData.name])
+        DiscordRelay.send(`<@&1480588916863275038>`);
 
-        // 借金チェック
-        if (countryData.money < 0) {
-            player.sendMessage({ rawtext: [{ text: "§c国庫が借金を抱えているため宣戦布告できません。" }] });
-            return;
+        for (const player of world.getAllPlayers()) {
+            player.playSound("mob.enderdragon.growl", { volume: 0.5 })
         }
-        let hasDebtPlayer = false;
-        for (const playerId of countryData.players) {
-            const pd = playerDatas.get(playerId);
-            if (pd && pd.money < 0) {
-                hasDebtPlayer = true;
-                break;
-            }
-        }
-        if (hasDebtPlayer) {
-            player.sendMessage({ rawtext: [{ text: "§c国民の誰かが借金を抱えているため宣戦布告できません。" }] });
-            return;
-        }
-
-        if (War.declareTo(countryData, enemyData)) {
-            //宣戦布告を送信
-            world.sendMessage({ translate: `cw.warform.declare.message`, with: [countryData.name, enemyData.name] })
-            DiscordRelay.sendTranslate(`cw.warform.declare.message`, [countryData.name, enemyData.name])
-            DiscordRelay.send(`<@&1480588916863275038>`);
-
-            for (const player of world.getAllPlayers()) {
-                player.playSound("mob.enderdragon.growl", { volume: 0.5 })
-            }
-            for (const player of Util.GetCountryPlayer(enemyData)) {
-                player.onScreenDisplay.setTitle({ translate: `cw.warform.declared`, with: [countryData.name] })
-                player.playSound("random.anvil_use")
-            }
+        for (const player of Util.GetCountryPlayer(enemyData)) {
+            player.onScreenDisplay.setTitle({ translate: `cw.warform.declared`, with: [countryData.name] })
+            player.playSound("random.anvil_use")
         }
     }
 }
